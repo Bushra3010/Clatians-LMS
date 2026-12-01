@@ -10,6 +10,10 @@ import PracticePage from "./components/detail/PracticePage";
 import StudyScreen, { type SyllabusSubject } from "./components/StudyScreen";
 import DoubtsScreen from "./components/DoubtsScreen";
 import AiPrepScreen from "./components/AiPrepScreen";
+import DesktopSidebar, { type DeskNavKey } from "./components/DesktopSidebar";
+import DesktopHeader from "./components/DesktopHeader";
+import DesktopHome from "./components/DesktopHome";
+import { DeskTitleContext } from "./components/ui/kit";
 import AiVocabPage from "./components/detail/AiVocabPage";
 import AiTestPage from "./components/detail/AiTestPage";
 import CollegePredictorPage from "./components/detail/CollegePredictorPage";
@@ -41,7 +45,7 @@ import CertificatePage, { type CertificateItem } from "./components/detail/Certi
 import HelpSupportPage from "./components/detail/HelpSupportPage";
 import SettingsPage from "./components/detail/SettingsPage";
 import TopicPage from "./components/detail/TopicPage";
-import LearningFlow, { type LearningNav, type LearningProgress } from "./components/learning/LearningFlow";
+import LearningFlow, { ownedItems, type LearningNav, type LearningProgress } from "./components/learning/LearningFlow";
 
 import { logoutAction, selectCourseAction, type NotifyPrefs } from "./lib/session-actions";
 import { markNotificationsReadAction } from "./lib/notification-actions";
@@ -356,11 +360,58 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
   // Always on, so every page can jump to another tab — except mid-test, where a stray tap would abandon the attempt.
   const showNav = detailPage !== "test-take";
 
+  // ── Desktop (≥1024px): sidebar key, page title and breadcrumb ──
+  const DESK_DETAIL: Partial<Record<NonNullable<DetailPage>, { key: DeskNavKey | null; title: string; parent?: string }>> = {
+    "tests": { key: "tests", title: "Test Series", parent: "Practice" },
+    "test-result": { key: "tests", title: "Test Result", parent: "Test Series" },
+    "live-classes": { key: "live", title: "Live Classes", parent: "Practice" },
+    "watch-class": { key: "live", title: "Class", parent: "Live Classes" },
+    "free-resources": { key: "free", title: "Free Resources", parent: "Practice" },
+    "college-predictor": { key: "predictor", title: "College Predictor", parent: "Tools" },
+    "planner": { key: "planner", title: "Study Planner", parent: "Tools" },
+    "doubts": { key: "doubts", title: "My Doubts", parent: "Tools" },
+    "help": { key: "help", title: "Help & Support" },
+    "settings": { key: "settings", title: "Settings" },
+    "notifications": { key: null, title: "Notifications" },
+    "progress": { key: null, title: "My Progress", parent: "Profile" },
+    "study-coach": { key: "ai", title: "Study Coach", parent: "AI Prep" },
+    "ai-practice": { key: "ai", title: "AI Practice", parent: "AI Prep" },
+    "ai-test": { key: "ai", title: "AI Test", parent: "AI Prep" },
+    "ai-vocab": { key: "ai", title: "Vocab Builder", parent: "AI Prep" },
+    "current-affairs": { key: "free", title: "Current Affairs", parent: "Practice" },
+    "topic": { key: "study", title: "Lesson", parent: "My Learning" },
+    "payments": { key: null, title: "Payments & Invoices", parent: "Profile" },
+    "certificates": { key: null, title: "Certificates", parent: "Profile" },
+    "saved": { key: null, title: "Saved Content", parent: "Profile" },
+    "leaderboard": { key: null, title: "Achievements", parent: "Profile" },
+    "my-notes": { key: null, title: "My Notes", parent: "Profile" },
+    "refer": { key: null, title: "Refer & Earn", parent: "Profile" },
+    "slots": { key: null, title: "1:1 Sessions", parent: "Tools" },
+  };
+  const SCREEN_TITLE: Record<Screen, string> = { home: "Dashboard", courses: "Courses", study: "My Learning", ai: "AI Prep" };
+  const deskDetail = detailPage ? DESK_DETAIL[detailPage] : undefined;
+  const deskActive: DeskNavKey | null = showProfile ? "profile" : detailPage ? (deskDetail ? deskDetail.key : activeScreen) : activeScreen;
+  const deskTitle = showProfile ? "My Profile" : deskDetail?.title ?? (detailPage ? SCREEN_TITLE[activeScreen] : SCREEN_TITLE[activeScreen]);
+  const deskCrumbs = ["CLATians", ...(deskDetail?.parent ? [deskDetail.parent] : []), deskTitle];
+  const deskNav = (k: DeskNavKey) => {
+    if (k === "home" || k === "courses" || k === "ai") return goScreen(k);
+    if (k === "study") { showLearning({ view: "list" }); return goScreen("study"); }
+    if (k === "profile") { if (!showProfile) navigate({ profile: true }); return; }
+    const map: Partial<Record<DeskNavKey, NonNullable<DetailPage>>> = { tests: "tests", live: "live-classes", predictor: "college-predictor", planner: "planner", doubts: "doubts", help: "help", settings: "settings" };
+    if (k === "free") { setFreeCategory(null); return openDetail("free-resources"); }
+    const d = map[k];
+    if (d) openDetail(d);
+  };
+
   return (
     // Pinned to the viewport so the page itself never scrolls — only #screen-content does.
     // A scrolling document lets mobile Chrome slide its URL bar, and the bottom nav jumps with it.
-    <div style={{ position:"fixed", inset:0, background:"var(--app-bg)", display:"flex", alignItems:"stretch", justifyContent:"center" }}>
-      <div style={{ width:"100%", maxWidth:SHELL_MAX_W, height:"100%", display:"flex", flexDirection:"column", position:"relative", background:"var(--app-bg)", overflow:"hidden", boxShadow:"var(--shadow-float)" }}>
+    <div className="app-frame" style={{ position:"fixed", inset:0, background:"var(--app-bg)", display:"flex", alignItems:"stretch", justifyContent:"center" }}>
+      {/* Desktop (≥1024px): a left rail replaces the bottom bar. Hidden by CSS on phones. */}
+      {detailPage !== "test-take" && (
+        <DesktopSidebar active={deskActive} onNav={deskNav} name={profile.name} email={profile.email} />
+      )}
+      <div className="app-shell" style={{ width:"100%", maxWidth:SHELL_MAX_W, height:"100%", display:"flex", flexDirection:"column", position:"relative", background:"var(--app-bg)", overflow:"hidden", boxShadow:"var(--shadow-float)" }}>
 
         {showProfile && (
           <ProfileScreen
@@ -372,11 +423,26 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
         )}
 
         {/* Top Bar — hidden while taking a test, which needs the whole screen */}
+        {detailPage !== "test-take" && (
+          <DesktopHeader
+            title={deskTitle}
+            crumbs={deskCrumbs}
+            unreadCount={unreadCount}
+            name={profile.name}
+            onBell={openNotifications}
+            onTests={() => openDetail("tests")}
+            onPredictor={() => openDetail("college-predictor")}
+            onProfile={() => { if (!showProfile) navigate({ profile: true }); }}
+            onSettings={() => openDetail("settings")}
+            onLogout={() => { logoutAction(); }}
+          />
+        )}
         {detailPage !== "test-take" && <TopBar onLogoClick={() => goScreen("home")} onBellClick={openNotifications} unreadCount={unreadCount} onPredictorClick={() => openDetail("college-predictor")} />}
 
         {/* Scrollable content */}
         <div
           id="screen-content"
+          className="no-scroll app-scroll"
           style={{
             flex: 1,
             minHeight: 0,
@@ -392,8 +458,9 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
             paddingTop: detailPage !== "test-take" ? TOP_BAR_H : undefined,
             ["--top-h" as string]: detailPage !== "test-take" ? `${TOP_BAR_H}px` : "0px",
           }}
-          className="no-scroll"
         >
+          <DeskTitleContext.Provider value={deskTitle}>
+          <div className={detailPage ? "app-content is-detail" : "app-content"}>
           {/* ── Detail pages (no bottom nav) ── */}
           {detailPage === "videos"          && <ContentListPage onBack={closeDetail} type="video" items={content.video} onToggleDone={handleToggleDone} />}
           {detailPage === "notes"           && <ContentListPage onBack={closeDetail} type="notes" items={content.notes} onToggleDone={handleToggleDone} />}
@@ -560,6 +627,38 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
 
           {/* ── Main screens ── */}
           {!detailPage && activeScreen === "home" && (
+            <div className="desk-only">
+              <DesktopHome
+                name={profile.name}
+                owned={ownedItems(catalog)}
+                learning={learning}
+                progress={progress}
+                engagement={engagement}
+                upcoming={upcomingClasses}
+                tests={[...tests, ...practicePapers]}
+                notifications={notifications}
+                onOpenBatch={(courseId, batchId) => { showLearning({ view: "list", tab: "enrolled" }); goScreen("study"); navLearning({ view: "batch", courseId, batchId }); }}
+                onBrowseCourses={() => goScreen("courses")}
+                onOpenTests={() => openDetail("tests")}
+                onStartTest={(id) => { handleStartTest(id, "tests"); }}
+                onJoinClass={handleJoinClass}
+                onOpenLive={() => openDetail("live-classes")}
+                onOpenNotifications={openNotifications}
+                onOpenProgress={() => openDetail("progress")}
+                onOpenMyLearning={() => { showLearning({ view: "list", tab: "enrolled" }); goScreen("study"); }}
+                quick={{
+                  tutor: () => router.push("/tutor"),
+                  aiTest: () => openDetail("ai-test"),
+                  free: () => { setFreeCategory(null); openDetail("free-resources"); },
+                  ca: () => openDetail("current-affairs"),
+                  slots: () => openDetail("slots"),
+                  predictor: () => openDetail("college-predictor"),
+                }}
+              />
+            </div>
+          )}
+          {!detailPage && activeScreen === "home" && (
+            <div className="mobile-only">
             <HomeScreen
               onNavigate={(s) => goScreen(s as Screen)}
               onLogoClick={() => goScreen("home")}
@@ -577,6 +676,7 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
                 else if (/^https?:\/\//i.test(link)) window.open(link, "_blank", "noopener");
               }}
             />
+            </div>
           )}
           {!detailPage && activeScreen === "courses" && (
             <CoursesScreen
@@ -639,6 +739,8 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
               }}
             />
           )}
+          </div>
+          </DeskTitleContext.Provider>
         </div>
 
         {/* Bottom Nav — on every page except while taking a test */}

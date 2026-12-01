@@ -739,10 +739,10 @@ export default function CoursesScreen({ catalog, onEnroll, onEnrollBatch, onOpen
           </div>
 
           {active && (
-            <div style={{ padding: "10px 16px 0", display: "flex", flexDirection: "column", gap: 14 }}>
+            <div className="desk-grid-2" style={{ padding: "10px 16px 0", display: "flex", flexDirection: "column", gap: 14 }}>
 
               {courseAccess && (
-                <div style={{ ...kit.card, background: "var(--success)", border: "1px solid var(--success-border)", padding: "12px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                <div className="desk-span" style={{ ...kit.card, background: "var(--success)", border: "1px solid var(--success-border)", padding: "12px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
                   <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 800, color: "var(--success-text)" }}>
                     <AppIcon name="checkCircle" size={16} />You have access to this course
                   </span>
@@ -849,7 +849,7 @@ export default function CoursesScreen({ catalog, onEnroll, onEnrollBatch, onOpen
               })}
 
               {/* Counselling nudge */}
-              <div style={{ ...kit.card, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
+              <div className="desk-span" style={{ ...kit.card, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
                 <kit.IconTile icon="chat" tone="gold" size={44} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <p style={{ margin: 0, fontSize: 14, fontWeight: 800, color: "var(--ink)" }}>Need help choosing?</p>

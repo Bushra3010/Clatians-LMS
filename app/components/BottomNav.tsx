@@ -70,7 +70,7 @@ const tabs: { id: Tab; label: string; Icon: ({ c }: { c: string }) => React.Reac
 export default function BottomNav({ active, onChange, onOpenProfile }: BottomNavProps) {
   return (
     // Floats over the content with no backdrop of its own — only the pill is solid.
-    <div style={{
+    <div className="app-bottomnav" style={{
       position: "absolute", left: 0, right: 0, bottom: 0,
       padding: "0 14px calc(10px + env(safe-area-inset-bottom))",
       pointerEvents: "none",

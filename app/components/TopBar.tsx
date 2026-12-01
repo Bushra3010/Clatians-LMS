@@ -38,7 +38,7 @@ export default function TopBar({ onLogoClick, onBellClick, unreadCount = 0, onPr
 
   return (
     // Floats over the page: frosted, so content shows through as it scrolls under.
-    <div style={{
+    <div className="mobile-only" style={{
       position: "absolute", top: 0, left: 0, right: 0, height: TOP_BAR_H, boxSizing: "border-box",
       background: "color-mix(in srgb, var(--app-bg) 70%, transparent)",
       backdropFilter: "blur(14px) saturate(1.4)", WebkitBackdropFilter: "blur(14px) saturate(1.4)",
@@ -47,7 +47,7 @@ export default function TopBar({ onLogoClick, onBellClick, unreadCount = 0, onPr
       {/* Logo + actions */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
         {/* Brand — always the CLATians logo; the course lives on the Courses tab. */}
-        <button onClick={() => onLogoClick?.()} aria-label="CLATians home" className="press" style={{
+        <button onClick={() => onLogoClick?.()} aria-label="CLATians home" className="press topbar-logo" style={{
           display: "flex", alignItems: "center", minWidth: 0,
           background: "none", border: "none", cursor: "pointer", padding: 0,
         }}>

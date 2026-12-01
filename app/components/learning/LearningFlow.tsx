@@ -263,8 +263,8 @@ export default function LearningFlow(props: LearningFlowProps) {
 }
 
 /** What the student bought: each purchased batch, or the course itself when it was bought without one. */
-type Owned = { key: string; course: CatalogItem; batch: CatalogBatch | null };
-function ownedItems(catalog: CatalogItem[]): Owned[] {
+export type Owned = { key: string; course: CatalogItem; batch: CatalogBatch | null };
+export function ownedItems(catalog: CatalogItem[]): Owned[] {
   return catalog.flatMap((c): Owned[] => {
     const mine = c.batches.filter((b) => b.enrolled);
     if (mine.length > 0) return mine.map((b) => ({ key: b.id, course: c, batch: b }));
@@ -328,7 +328,7 @@ function MyLearningList({ catalog, progress, nav, onNav, onReplaceNav, onBrowseC
         />
       </div>
 
-      <div style={{ padding: "14px 16px 0", display: "flex", flexDirection: "column", gap: 12 }}>
+      <div className={tab === "enrolled" ? "desk-grid-2" : undefined} style={{ padding: "14px 16px 0", display: "flex", flexDirection: "column", gap: 12 }}>
         {tab === "enrolled" ? (
           <>
             {owned.length === 0 && (
@@ -388,7 +388,7 @@ function MyLearningList({ catalog, progress, nav, onNav, onReplaceNav, onBrowseC
             {/* The five formats. Each opens on its own subject list, so a student
                 goes format → subject → free material in that section. */}
             <kit.SectionTitle kicker="Pick a format" title="Explore resources" />
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+            <div className="desk-grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
               {FREE_CATEGORIES.map((r, i) => (
                 <button
                   key={r.key}

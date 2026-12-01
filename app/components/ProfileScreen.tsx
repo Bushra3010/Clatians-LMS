@@ -58,14 +58,13 @@ export default function ProfileScreen({ profile, onLogout, onClose, onMenu }: Pr
   ];
 
   return (
-    <div style={{
+    <div className="no-scroll profile-sheet" style={{
       position: "fixed", top: 0, left: "50%", transform: "translateX(-50%)",
       width: "100%", maxWidth: 430, height: "100dvh", background: "var(--app-bg)",
       zIndex: 100, overflowY: "auto",
       // Room for the bottom bar, which stays over this sheet.
       paddingBottom: "calc(84px + env(safe-area-inset-bottom))", boxSizing: "border-box",
     }}
-    className="no-scroll"
     >
       <ScreenHeader title="Your Profile" onBack={onClose} />
 

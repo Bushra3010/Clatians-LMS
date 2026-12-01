@@ -84,7 +84,7 @@ export default function AiPrepScreen({
 
         {/* Tools */}
         <kit.SectionTitle title="AI tools" />
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12, marginTop: -4 }}>
+        <div className="desk-grid-4" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12, marginTop: -4 }}>
           {tools.map((t, i) => i === 0 ? (
             // The AI Test leads, full width.
             <button key={t.key} onClick={t.onClick} className="press" style={{ ...kit.card, gridColumn: "1 / -1", textAlign: "left", padding: 16, cursor: "pointer", display: "flex", alignItems: "center", gap: 14, minWidth: 0 }}>

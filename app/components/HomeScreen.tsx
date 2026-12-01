@@ -123,7 +123,7 @@ export default function HomeScreen({ onNavigate, onLogoClick, onToolClick, onKno
   const recommenders = [...new Set([...toppers.map((t) => t.initials), ...stories.map((s) => s.initials), ...EXTRA_RECOMMENDERS])];
 
   return (
-    <div style={{ background: "var(--app-bg)", paddingBottom: 32 }}>
+    <div className="home-desktop" style={{ background: "var(--app-bg)", paddingBottom: 32 }}>
 
       {/* ── Hero carousel — the scholarship card, then the admin's image banners ── */}
       <HeroCarousel banners={banners} onOpen={(link) => onOpenBanner?.(link)} first={
@@ -540,7 +540,7 @@ export default function HomeScreen({ onNavigate, onLogoClick, onToolClick, onKno
 
       {/* ── Success Stories — the heading rides in the scroll row as the first
            cell, then portrait video cards follow. ── */}
-      <div style={{ background: "var(--surface)", padding: "16px 0", marginTop: 16 }}>
+      <div className="desk-clip" style={{ background: "var(--surface)", padding: "16px 0", marginTop: 16 }}>
         <div style={{ display: "flex", gap: 14, overflowX: "auto", padding: "0 16px" }} className="no-scroll">
           <div style={{ width: 106, flexShrink: 0, alignSelf: "center" }}>
             {/* Play-strip mark */}

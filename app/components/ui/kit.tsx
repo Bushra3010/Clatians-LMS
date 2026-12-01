@@ -1,6 +1,11 @@
 "use client";
 
+import { createContext, useContext } from "react";
 import { AppIcon, type IconName } from "../AppIcon";
+
+/** The page title the desktop header is showing — an inner page with the same
+ *  title doesn't repeat it on desktop. */
+export const DeskTitleContext = createContext<string>("");
 
 // ─────────────────────────────────────────────────────────────
 // The app's look, taken from the Home screen, in one place: page header,
@@ -54,8 +59,9 @@ export const body: React.CSSProperties = { padding: "14px 16px 0", display: "fle
 export function ScreenHeader({ title, subtitle, onBack, right }: {
   title: string; subtitle?: string; onBack?: () => void; right?: React.ReactNode;
 }) {
+  const deskTitle = useContext(DeskTitleContext);
   return (
-    <div style={{ background: "var(--app-bg)", display: "flex", alignItems: "center", gap: 10, padding: "10px 16px 6px" }}>
+    <div className="screen-head" style={{ background: "var(--app-bg)", display: "flex", alignItems: "center", gap: 10, padding: "10px 16px 6px" }}>
       {onBack && (
         <button onClick={onBack} aria-label="Back" className="press" style={{ width: 38, height: 38, borderRadius: "50%", border: "1px solid var(--line)", background: "white", boxShadow: "var(--shadow-md)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
           <AppIcon name="chevronRight" size={18} color="var(--ink)" strokeWidth={2.5} style={{ transform: "rotate(180deg)" }} />
@@ -63,7 +69,7 @@ export function ScreenHeader({ title, subtitle, onBack, right }: {
       )}
       <span style={{ flex: 1, minWidth: 0 }}>
         {subtitle && <span style={{ display: "block", fontSize: 11.5, color: "var(--ink-soft)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{subtitle}</span>}
-        <span style={{ display: "block", fontSize: 17, fontWeight: 700, color: "var(--ink)", letterSpacing: "-0.01em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</span>
+        <span className={title === deskTitle ? "screen-head-title same" : "screen-head-title"} style={{ display: "block", fontSize: 17, fontWeight: 700, color: "var(--ink)", letterSpacing: "-0.01em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</span>
       </span>
       {right}
     </div>
