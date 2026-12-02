@@ -85,7 +85,29 @@ export async function fulfil(userId: string, q: Quote, opts: { method: string; i
   revalidatePath("/");
 }
 
-type OrderRow = { order_id: string; user_id: string; kind: Kind; target_id: string; course_id: string; amount: number; discount: number; method: string; status: string; invoice_no: string };
+type OrderRow = { order_id: string; user_id: string; kind: Kind | "installment"; target_id: string; course_id: string; amount: number; discount: number; fine: number; method: string; status: string; invoice_no: string };
+
+/** Mark a fee installment paid (fine included) and tell the student and parents. */
+export async function payInstallment(installmentId: string, total: number, fine: number, opts: { method: string; invoiceNo: string; orderId?: string; paymentId?: string }): Promise<boolean> {
+  const inst = await db.prepare("SELECT id, user_id, title, course_id FROM fee_installments WHERE id = ?").get(installmentId) as { id: string; user_id: string; title: string; course_id: string | null } | undefined;
+  if (!inst) return false;
+  const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+  const claimed = await db.prepare(
+    "UPDATE fee_installments SET status = 'paid', fine_paid = ?, paid_at = ?, invoice_no = ? WHERE id = ? AND status = 'pending'"
+  ).run(fine, today, opts.invoiceNo, installmentId);
+  if (claimed.changes !== 1) return false;
+  await db.prepare(
+    `INSERT INTO payments (id, user_id, course_id, amount, status, method, invoice_no, gateway_order_id, gateway_payment_id)
+     VALUES (?, ?, ?, ?, 'paid', ?, ?, ?, ?)`
+  ).run(newId(), inst.user_id, inst.course_id, total, opts.method, opts.invoiceNo, opts.orderId ?? "", opts.paymentId ?? "");
+  const body = `${inst.title}: ₹${total.toLocaleString("en-IN")}${fine ? ` (incl. ₹${fine.toLocaleString("en-IN")} late fine)` : ""} · Invoice ${opts.invoiceNo}.`;
+  await notify(inst.user_id, "payment", "Fee paid", body);
+  const parents = await db.prepare("SELECT guardian_id FROM guardian_links WHERE student_id = ?").all(inst.user_id) as { guardian_id: string }[];
+  for (const p of parents) await notify(p.guardian_id, "payment", "Fee paid", body);
+  revalidatePath("/");
+  revalidatePath("/parent");
+  return true;
+}
 
 /**
  * Mark a Razorpay order paid and unlock it — exactly once, however many times
@@ -102,11 +124,15 @@ export async function completeOrder(orderId: string, paymentId: string): Promise
     // Already completed by the other path — report it as done.
     return row.status === "paid" ? { ok: true, invoiceNo: row.invoice_no, amount: row.amount } : { ok: false, error: "This order can't be completed." };
   }
+  if (row.kind === "installment") {
+    await payInstallment(row.target_id, row.amount, row.fine, { method: row.method, invoiceNo, orderId, paymentId });
+    return { ok: true, invoiceNo, amount: row.amount };
+  }
   const label = row.kind === "batch"
     ? ((await db.prepare("SELECT name FROM batches WHERE id = ?").get(row.target_id) as { name: string } | undefined)?.name ?? "your batch")
     : ((await db.prepare("SELECT name FROM courses WHERE id = ?").get(row.target_id) as { name: string } | undefined)?.name ?? "your course");
   await fulfil(row.user_id, {
-    kind: row.kind, targetId: row.target_id, courseId: row.course_id, label,
+    kind: row.kind as Kind, targetId: row.target_id, courseId: row.course_id, label,
     gross: row.amount + row.discount, discount: row.discount, amount: row.amount,
   }, { method: row.method, invoiceNo, orderId, paymentId });
   return { ok: true, invoiceNo, amount: row.amount };

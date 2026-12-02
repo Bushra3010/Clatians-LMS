@@ -2,6 +2,7 @@
 
 import { fmtIST } from "../../lib/dates";
 import { AppIcon } from "../AppIcon";
+import { FeeDuesList, type FeeDue } from "../FeeDues";
 import { heroSurface, ScreenHeader, IconTile, EmptyState, Pill, card, smallBtn, page, body, type Tone } from "../ui/kit";
 
 export type PaymentItem = {
@@ -34,7 +35,7 @@ function fmt(iso: string) {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] as string));
 
-export default function MyPaymentsPage({ onBack, payments, studentName, studentEmail }: { onBack: () => void; payments: PaymentItem[]; studentName: string; studentEmail: string }) {
+export default function MyPaymentsPage({ onBack, payments, studentName, studentEmail, dues = [] }: { onBack: () => void; payments: PaymentItem[]; studentName: string; studentEmail: string; dues?: FeeDue[] }) {
   const totalPaid = payments.filter((p) => p.status === "paid").reduce((s, p) => s + p.amount, 0);
 
   // Open a clean, print-ready invoice in a new window (also serves as Save-as-PDF).
@@ -84,6 +85,12 @@ export default function MyPaymentsPage({ onBack, payments, studentName, studentE
       <ScreenHeader title="Payments & Invoices" onBack={onBack} />
 
       <div style={body}>
+        {dues.length > 0 && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <p style={{ margin: "2px 2px 0", fontSize: 12, fontWeight: 800, color: "var(--ink-soft)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Fees due</p>
+            <FeeDuesList dues={dues} />
+          </div>
+        )}
         <div style={{ ...heroSurface, padding: 18, color: "white", display: "flex", alignItems: "center", gap: 14 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <p style={{ margin: 0, fontSize: 12.5, color: "rgba(255,255,255,0.75)" }}>Total paid</p>

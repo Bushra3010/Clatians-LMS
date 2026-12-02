@@ -2,7 +2,8 @@
 
 import { db } from "./db";
 import { requireRole } from "./auth";
-import { quoteFor, fulfil, newInvoiceNo, completeOrder, type Kind } from "./payments";
+import { quoteFor, fulfil, newInvoiceNo, completeOrder, payInstallment, type Kind } from "./payments";
+import { fineRule, computeDue } from "./fees";
 import { razorpayConfigured, razorpayKeyId, createOrder, fetchPayment, verifyCheckoutSignature } from "./razorpay";
 
 /**
@@ -65,7 +66,7 @@ export async function startCheckoutAction(kind: Kind, targetId: string, method =
 export type CheckoutResult = { ok: boolean; invoiceNo?: string; amount?: number; error?: string };
 
 export async function verifyCheckoutAction(input: { orderId: string; paymentId: string; signature: string }): Promise<CheckoutResult> {
-  const user = await requireRole(["student"]);
+  const user = await requireRole(["student", "parent"]);
   const orderId = String(input?.orderId ?? ""), paymentId = String(input?.paymentId ?? ""), signature = String(input?.signature ?? "");
 
   const row = await db.prepare("SELECT user_id, amount, status, invoice_no FROM payment_orders WHERE order_id = ?").get(orderId) as
@@ -87,4 +88,43 @@ export async function verifyCheckoutAction(input: { orderId: string; paymentId: 
     return { ok: false, error: "We couldn't confirm the payment right now. If money was deducted, your batch unlocks shortly." };
   }
   return completeOrder(orderId, paymentId);
+}
+
+/**
+ * Pay a fee installment (plus today's late fine). The student or any parent
+ * linked to them can pay. Same Razorpay flow: order here, verify afterwards.
+ */
+export async function startInstallmentCheckoutAction(installmentId: string): Promise<CheckoutStart> {
+  const user = await requireRole(["student", "parent"]);
+  const inst = await db.prepare("SELECT id, user_id, title, amount, due_date, course_id, status FROM fee_installments WHERE id = ?").get(String(installmentId ?? "")) as
+    { id: string; user_id: string; title: string; amount: number; due_date: string; course_id: string | null; status: string } | undefined;
+  if (!inst || inst.status !== "pending") return { ok: false, error: "This fee is already paid or no longer due." };
+  const mine = user.role === "student"
+    ? inst.user_id === user.id
+    : !!(await db.prepare("SELECT 1 FROM guardian_links WHERE guardian_id = ? AND student_id = ?").get(user.id, inst.user_id));
+  if (!mine) return { ok: false, error: "You can't pay this fee." };
+
+  const due = computeDue(inst, await fineRule());
+  if (!razorpayConfigured()) {
+    if (process.env.NODE_ENV !== "production") {
+      const invoiceNo = newInvoiceNo();
+      await payInstallment(inst.id, due.total, due.fine, { method: "test", invoiceNo });
+      return { ok: true, done: true, invoiceNo, amount: due.total };
+    }
+    return { ok: false, error: "Online payment isn't available right now. Please pay at the CLATians office." };
+  }
+  try {
+    const order = await createOrder(due.total, newInvoiceNo(), { user_id: inst.user_id, kind: "installment", target_id: inst.id });
+    await db.prepare(
+      `INSERT INTO payment_orders (order_id, user_id, kind, target_id, course_id, amount, discount, fine, method)
+       VALUES (?, ?, 'installment', ?, ?, ?, 0, ?, 'upi')`
+    ).run(order.id, user.id, inst.id, inst.course_id ?? "", due.total, due.fine);
+    return {
+      ok: true, done: false,
+      order: { id: order.id, amount: order.amount, currency: order.currency, keyId: razorpayKeyId(), description: inst.title + (due.fine ? ` + ₹${due.fine} late fine` : ""), name: user.name, email: user.email },
+    };
+  } catch (e) {
+    console.error("Razorpay order failed", e);
+    return { ok: false, error: "Couldn't start the payment. Please try again." };
+  }
 }

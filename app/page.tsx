@@ -17,6 +17,7 @@ import type { StudentResources } from "./lib/resource-types";
 import type { SyllabusSubject } from "./components/StudyScreen";
 import type { LearningProgress } from "./components/learning/LearningFlow";
 import { ensureCatalog } from "./lib/catalog/sync";
+import { sendFeeReminders, pendingDues } from "./lib/fees";
 import { resolveSubject } from "./lib/subjects";
 
 export const dynamic = "force-dynamic";
@@ -79,8 +80,9 @@ function toBatch(b: BatchQueryRow): CatalogBatch {
   };
 }
 
-function toClass(r: ClassQueryRow): LiveClassItem {
+function toClass(r: ClassQueryRow, ratings: Map<string, number> = new Map()): LiveClassItem {
   return {
+    myRating: ratings.get(r.id),
     id: r.id, title: r.title, subject: r.subject, teacher: r.teacher,
     startAt: r.start_at, durationMin: r.duration_min, status: r.status,
     joinUrl: r.join_url, attended: r.attended === 1,
@@ -315,12 +317,18 @@ export default async function Home() {
 
   // ── Live classes ──
 
-  const upcoming = (upcomingRows as ClassQueryRow[]).map(toClass);
-  const past = (pastRows as ClassQueryRow[]).map(toClass);
+  // Fee dues: send any reminders due today (student + parents), then load them.
+  await sendFeeReminders(user.id).catch((e) => console.error("fee reminders", e));
+  const feeDues = await pendingDues(user.id);
+
+  // The student's own class reviews, by class.
+  const myRatings = new Map((await db.prepare("SELECT class_id, rating FROM class_reviews WHERE user_id = ?").all(user.id) as { class_id: string; rating: number }[]).map((r) => [r.class_id, r.rating]));
+  const upcoming = (upcomingRows as ClassQueryRow[]).map((r) => toClass(r, myRatings));
+  const past = (pastRows as ClassQueryRow[]).map((r) => toClass(r, myRatings));
   // Free Resources ▸ Live Classes — the open sessions, for everyone.
   const freeClasses = {
-    upcoming: (freeUpcomingRows as ClassQueryRow[]).map(toClass),
-    past: (freePastRows as ClassQueryRow[]).map(toClass),
+    upcoming: (freeUpcomingRows as ClassQueryRow[]).map((r) => toClass(r, myRatings)),
+    past: (freePastRows as ClassQueryRow[]).map((r) => toClass(r, myRatings)),
   };
 
   const stat = statRow as { total: number; attended: number };
@@ -665,6 +673,7 @@ export default async function Home() {
       freeClasses={freeClasses}
       currentCourse={currentCourse}
       learning={learning}
+      feeDues={feeDues}
     />
   );
 }

@@ -17,6 +17,7 @@ const NAV = [
   { href: "/admin/classes", label: "Live Classes", icon: "◉" },
   { href: "/admin/slots", label: "1:1 Slots", icon: "◷" },
   { href: "/admin/attendance", label: "Attendance", icon: "☑" },
+  { href: "/admin/reviews", label: "Class Reviews", icon: "★" },
   { href: "/admin/progress", label: "Progress", icon: "◑" },
   { href: "/admin/leaderboard", label: "Leaderboard", icon: "★" },
   { href: "/admin/tests", label: "Test Series", icon: "✎" },
@@ -24,6 +25,7 @@ const NAV = [
   { href: "/admin/resources", label: "Content Library", icon: "▤" },
   { href: "/admin/announcements", label: "Announcements", icon: "◔" },
   { href: "/admin/payments", label: "Fees & Payments", icon: "₹" },
+  { href: "/admin/fees", label: "Fee Dues", icon: "⏰" },
   { href: "/admin/audit", label: "Audit Log", icon: "◇" },
   { href: "/admin/account", label: "My Account", icon: "◎" },
 ];

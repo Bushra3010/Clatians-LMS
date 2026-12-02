@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { transferCreditAction } from "../../lib/credit-actions";
 import { AppIcon } from "../AppIcon";
 import { heroSurface, ScreenHeader, card, primaryBtn, smallBtn, goldBtn, input, page, body } from "../ui/kit";
 
@@ -71,6 +73,8 @@ export default function ReferPage({ onBack, referral }: { onBack: () => void; re
           </p>
         </div>
 
+        <TransferCredit credit={referral.credit} />
+
         {/* Share link */}
         <div style={{ ...card, padding: 14 }}>
           <p style={{ margin: "0 0 8px", fontSize: 13, fontWeight: 800, color: "var(--ink)" }}>Your invite link</p>
@@ -90,6 +94,67 @@ export default function ReferPage({ onBack, referral }: { onBack: () => void; re
           Friends enter your code on the enquiry form (or open your link). You&apos;ll get a notification when a referral comes in.
         </p>
       </div>
+    </div>
+  );
+}
+
+/** Send some of your referral credit to another registered student. */
+function TransferCredit({ credit }: { credit: number }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState("");
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const amt = Math.floor(Number(amount) || 0);
+  const ready = !!email.trim() && amt >= 1 && amt <= credit && !busy;
+
+  const send = async () => {
+    if (!ready) return;
+    if (!window.confirm(`Send ₹${amt.toLocaleString("en-IN")} credit to ${email.trim()}? This can't be undone.`)) return;
+    setBusy(true);
+    setMsg(null);
+    const r = await transferCreditAction(email, amt);
+    setBusy(false);
+    if (r.ok) {
+      setMsg({ ok: true, text: `Sent ₹${amt.toLocaleString("en-IN")} to ${r.toName}. Your balance: ₹${(r.balance ?? 0).toLocaleString("en-IN")}.` });
+      setEmail(""); setAmount("");
+      router.refresh();
+    } else setMsg({ ok: false, text: r.error ?? "Couldn't send the credit." });
+  };
+
+  return (
+    <div style={{ ...card, padding: 14 }}>
+      <button onClick={() => setOpen((o) => !o)} style={{ width: "100%", border: "none", background: "none", padding: 0, cursor: "pointer", display: "flex", alignItems: "center", gap: 10, textAlign: "left" }}>
+        <span style={{ width: 38, height: 38, borderRadius: 12, background: "var(--blue-tint)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <AppIcon name="gift" size={18} color="var(--blue)" />
+        </span>
+        <span style={{ flex: 1 }}>
+          <span style={{ display: "block", fontSize: 13.5, fontWeight: 800, color: "var(--ink)" }}>Transfer credit to a friend</span>
+          <span style={{ display: "block", fontSize: 11.5, color: "var(--ink-soft)", marginTop: 2 }}>Available: ₹{credit.toLocaleString("en-IN")}</span>
+        </span>
+        <AppIcon name="chevronDown" size={16} color="var(--ink-mute)" style={{ transform: open ? "rotate(180deg)" : "none" }} />
+      </button>
+      {open && (
+        <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+          {credit <= 0 ? (
+            <p style={{ margin: 0, fontSize: 12.5, color: "var(--ink-soft)" }}>You don&apos;t have credit to send yet — refer a friend to earn some.</p>
+          ) : (
+            <>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Friend's registered email" style={{ ...input, padding: "11px 12px", fontSize: 14 }} />
+              <div style={{ display: "flex", gap: 8 }}>
+                <input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} placeholder={`Amount (max ₹${credit})`} style={{ ...input, flex: 1, width: "auto", padding: "11px 12px", fontSize: 14 }} />
+                <button onClick={() => setAmount(String(credit))} style={{ ...smallBtn, padding: "0 12px" }}>All</button>
+              </div>
+              <button onClick={send} disabled={!ready} style={{ ...primaryBtn, width: "100%", opacity: ready ? 1 : 0.55, cursor: ready ? "pointer" : "default" }}>
+                {busy ? "Sending…" : "Send credit"}
+              </button>
+            </>
+          )}
+          {msg && <p style={{ margin: 0, fontSize: 12.5, borderRadius: 10, padding: "9px 12px", background: msg.ok ? "var(--success)" : "var(--error)", color: msg.ok ? "var(--success-text)" : "var(--error-text)" }}>{msg.text}</p>}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import ClassReviewSheet from "../ClassReviewSheet";
 import { fmtIST } from "../../lib/dates";
 import { AppIcon, type IconName } from "../AppIcon";
 import { heroSurface, ScreenHeader, Segmented, EmptyState, card, page, smallBtn } from "../ui/kit";
@@ -17,6 +19,8 @@ export type LiveClassItem = {
   attended: boolean;
   recordingUrl?: string;
   notes?: string;
+  /** The student's own star rating, once they've reviewed the class. */
+  myRating?: number;
 };
 
 /**
@@ -87,6 +91,8 @@ export default function LiveClassesPage({
   const completed = [...upcoming.filter(over), ...past].sort((a, b) => b.startAt.localeCompare(a.startAt));
   // Open on what matters now: a running class, else the next ones.
   const [tab, setTab] = useState<"live" | "upcoming" | "completed">(live.length ? "live" : "upcoming");
+  const [reviewing, setReviewing] = useState<LiveClassItem | null>(null);
+  const router = useRouter();
 
   return (
     <div style={page}>
@@ -192,7 +198,18 @@ export default function LiveClassesPage({
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <p style={{ margin: 0, fontSize: 13.5, fontWeight: 800, color: "var(--ink)", lineHeight: 1.3 }}>{c.title}</p>
                     <p style={{ margin: "3px 0 0", fontSize: 11, color: "var(--ink-mute)" }}>{c.subject} · {fmtTime(c.startAt)}</p>
-                    {c.attended && <p style={{ margin: "3px 0 0", fontSize: 11, fontWeight: 700, color: "var(--success-text)" }}>Attended</p>}
+                    <p style={{ margin: "5px 0 0", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      {c.attended && <span style={{ fontSize: 11, fontWeight: 700, color: "var(--success-text)" }}>Attended</span>}
+                      {c.myRating ? (
+                        <button onClick={() => setReviewing(c)} style={{ border: "none", background: "none", padding: 0, cursor: "pointer", fontSize: 11.5, fontWeight: 800, color: "#D97706" }}>
+                          {"★".repeat(c.myRating)}<span style={{ color: "#D5DBE7" }}>{"★".repeat(5 - c.myRating)}</span> Your review
+                        </button>
+                      ) : (
+                        <button onClick={() => setReviewing(c)} style={{ border: "1px solid #F5C77A", background: "#FFF7E8", borderRadius: 20, padding: "2px 9px", cursor: "pointer", fontSize: 11, fontWeight: 800, color: "#B45309" }}>
+                          ★ Rate class
+                        </button>
+                      )}
+                    </p>
                   </div>
                   {c.recordingUrl ? (
                     <button onClick={() => onWatchRecording(c)} style={{ ...smallBtn, whiteSpace: "nowrap" }}>
@@ -206,6 +223,9 @@ export default function LiveClassesPage({
             })}
           </div>
         ))}
+        {reviewing && (
+          <ClassReviewSheet cls={reviewing} onClose={() => setReviewing(null)} onDone={() => { setReviewing(null); router.refresh(); }} />
+        )}
         <style>{`.live-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--error-text);animation:livepulse 1.2s infinite}@keyframes livepulse{50%{opacity:.3}}@media (prefers-reduced-motion: reduce){.live-dot{animation:none}}`}</style>
       </div>
     </div>

@@ -127,6 +127,23 @@ const SCHEMA = `
     student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at TEXT NOT NULL DEFAULT ${NOW}, PRIMARY KEY (guardian_id, student_id)
   );
+  -- Fee dues the admin sets per student (installments). The late fine is
+  -- worked out from the due date when shown or paid; fine_paid records it.
+  CREATE TABLE IF NOT EXISTS fee_installments (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    course_id TEXT REFERENCES courses(id) ON DELETE SET NULL, title TEXT NOT NULL,
+    amount INTEGER NOT NULL, due_date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+    fine_paid INTEGER NOT NULL DEFAULT 0, paid_at TEXT NOT NULL DEFAULT '', invoice_no TEXT NOT NULL DEFAULT '',
+    last_reminded TEXT NOT NULL DEFAULT '', created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  -- Referral credit a student gave to another student.
+  CREATE TABLE IF NOT EXISTS credit_transfers (
+    id TEXT PRIMARY KEY, from_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    to_id TEXT REFERENCES users(id) ON DELETE SET NULL, amount INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
   -- Signup email verification: one pending code per email. The code and the
   -- chosen password are stored hashed; the row is deleted once verified.
   CREATE TABLE IF NOT EXISTS email_otps (
@@ -182,6 +199,7 @@ const SCHEMA = `
     status TEXT NOT NULL DEFAULT 'created', payment_id TEXT NOT NULL DEFAULT '', invoice_no TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT ${NOW}
   );
+  ALTER TABLE payment_orders ADD COLUMN IF NOT EXISTS fine INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE payments ADD COLUMN IF NOT EXISTS gateway_order_id TEXT NOT NULL DEFAULT '';
   ALTER TABLE payments ADD COLUMN IF NOT EXISTS gateway_payment_id TEXT NOT NULL DEFAULT '';
   CREATE TABLE IF NOT EXISTS enrollments (
@@ -207,6 +225,13 @@ const SCHEMA = `
     start_at TEXT NOT NULL, duration_min INTEGER NOT NULL DEFAULT 60, join_url TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'scheduled', recording_url TEXT NOT NULL DEFAULT '',
     notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  -- A student's rating (1–5) and comment on a class once it has ended — one per class.
+  CREATE TABLE IF NOT EXISTS class_reviews (
+    class_id TEXT NOT NULL REFERENCES live_classes(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    rating INTEGER NOT NULL, comment TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT ${NOW}, PRIMARY KEY (class_id, user_id)
   );
   CREATE TABLE IF NOT EXISTS class_attendance (
     class_id TEXT NOT NULL REFERENCES live_classes(id) ON DELETE CASCADE,

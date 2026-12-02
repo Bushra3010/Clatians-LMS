@@ -18,6 +18,8 @@ import AiVocabPage from "./components/detail/AiVocabPage";
 import AiTestPage from "./components/detail/AiTestPage";
 import CollegePredictorPage from "./components/detail/CollegePredictorPage";
 import ProfileScreen, { type ProfileMenuKey } from "./components/ProfileScreen";
+import ClassReviewSheet from "./components/ClassReviewSheet";
+import { FeeDuePopup, type FeeDue } from "./components/FeeDues";
 
 import ContentListPage, { type ContentItem } from "./components/detail/ContentListPage";
 import FreeResourcesPage, { type FreeCategory } from "./components/detail/FreeResourcesPage";
@@ -125,12 +127,37 @@ interface StudentAppProps {
   currentCourse: { id: string; name: string; purchased: boolean } | null;
   /** My Learning progress per enrolled course. */
   learning: LearningProgress[];
+  /** Unpaid fee installments, with today's late fine. */
+  feeDues: FeeDue[];
 }
 
-export default function StudentApp({ upcomingClasses, pastClasses, attendancePct, content, doubts, profile, catalog, tests, practicePapers, notifications, unreadCount, progress, engagement, saved, savedTipKeys, resources, slots, payments, tasks, notes, referral, notifyPrefs, certificates, syllabus, freeClasses, currentCourse, learning }: StudentAppProps) {
+export default function StudentApp({ upcomingClasses, pastClasses, attendancePct, content, doubts, profile, catalog, tests, practicePapers, notifications, unreadCount, progress, engagement, saved, savedTipKeys, resources, slots, payments, tasks, notes, referral, notifyPrefs, certificates, syllabus, freeClasses, currentCourse, learning, feeDues }: StudentAppProps) {
   const router = useRouter();
   const [activeScreen, setActiveScreen] = useState<Screen>("home");
   const [showProfile, setShowProfile] = useState(false);
+
+  // After a class: ask the student to rate the most recent one they attended
+  // (ended within 3 days, not yet reviewed, not already skipped on this device).
+  const [reviewPrompt, setReviewPrompt] = useState<LiveClassItem | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const recent = [...pastClasses, ...freeClasses.past]
+        .filter((c) => c.attended && !c.myRating && Date.now() - new Date(c.startAt).getTime() < 3 * 86_400_000)
+        .sort((a, b) => b.startAt.localeCompare(a.startAt));
+      let skipped: string[] = [];
+      try { skipped = JSON.parse(localStorage.getItem("review-skipped") || "[]"); } catch { /* storage blocked */ }
+      const next = recent.find((c) => !skipped.includes(c.id));
+      if (next) setReviewPrompt(next);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [pastClasses, freeClasses.past]);
+  const skipReview = (id: string) => {
+    try {
+      const skipped: string[] = JSON.parse(localStorage.getItem("review-skipped") || "[]");
+      localStorage.setItem("review-skipped", JSON.stringify([...skipped, id].slice(-50)));
+    } catch { /* storage blocked */ }
+    setReviewPrompt(null);
+  };
   const [detailPage, setDetailPage] = useState<DetailPage>(null);
   // Which format Free Resources opens on — null lands on the format list.
   const [freeCategory, setFreeCategory] = useState<FreeCategory | null>(null);
@@ -418,6 +445,11 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
       )}
       <div className="app-shell" style={{ width:"100%", maxWidth:SHELL_MAX_W, height:"100%", display:"flex", flexDirection:"column", position:"relative", background:"var(--app-bg)", overflow:"hidden", boxShadow:"var(--shadow-float)" }}>
 
+        {detailPage !== "test-take" && <FeeDuePopup dues={feeDues} />}
+        {reviewPrompt && detailPage !== "test-take" && !feeDues.some((d) => d.overdue) && (
+          <ClassReviewSheet prompt cls={reviewPrompt} onClose={() => skipReview(reviewPrompt.id)} onDone={() => { setReviewPrompt(null); router.refresh(); }} />
+        )}
+
         {showProfile && (
           <ProfileScreen
             profile={profile}
@@ -495,7 +527,7 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
             <DoubtsScreen doubts={doubts} onAskDoubt={handleAskDoubt} onFollowUp={handleFollowUp} onBack={closeDetail} />
           )}
           {detailPage === "slots"           && <SlotsPage onBack={closeDetail} openSlots={slots.open} myBookings={slots.mine} />}
-          {detailPage === "payments"        && <MyPaymentsPage onBack={closeDetail} payments={payments} studentName={profile.name} studentEmail={profile.email} />}
+          {detailPage === "payments"        && <MyPaymentsPage onBack={closeDetail} payments={payments} studentName={profile.name} studentEmail={profile.email} dues={feeDues} />}
           {detailPage === "planner"         && <StudyPlannerPage onBack={closeDetail} initialTasks={tasks} />}
           {detailPage === "my-notes"        && <NotesPage onBack={closeDetail} initialNotes={notes} />}
           {detailPage === "refer"           && <ReferPage onBack={closeDetail} referral={referral} />}
