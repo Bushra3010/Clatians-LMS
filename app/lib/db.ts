@@ -566,34 +566,26 @@ async function seed(c: PoolClient): Promise<void> {
     const id = () => randomBytes(9).toString("hex");
     const run = (sql: string, args: unknown[] = []) => c.query(toPg(sql), args);
 
-    const adminId = id(), teacherId = id();
-    const uSql = "INSERT INTO users (id, name, email, password, role, status) VALUES (?, ?, ?, ?, ?, ?)";
-    await run(uSql, [adminId, "Platform Admin", "admin@clatlms.in", hashPasswordSync("admin123"), "admin", "active"]);
-    await run(uSql, [teacherId, "Anita Rao", "anita@clatlms.in", hashPasswordSync("teach123"), "teacher", "active"]);
-
-    const students: [string, string][] = [
-      ["Rahul Sharma", "rahul@student.in"], ["Priya Nair", "priya@student.in"],
-      ["Imran Ali", "imran@student.in"], ["Sneha Gupta", "sneha@student.in"],
-    ];
-    const studentIds: string[] = [];
-    for (const [name, email] of students) {
-      const sid = id();
-      await run(uSql, [sid, name, email, hashPasswordSync("student123"), "student", "active"]);
-      studentIds.push(sid);
+    // No demo accounts. A fresh database gets one admin, from the deployment's
+    // own ADMIN_EMAIL / ADMIN_PASSWORD settings — never a fixed password in code.
+    // Everyone else joins with their own email and password (students sign up;
+    // the admin creates teachers in Admin ▸ Users).
+    const adminEmail = (process.env.ADMIN_EMAIL ?? "").trim().toLowerCase();
+    const adminPassword = process.env.ADMIN_PASSWORD ?? "";
+    if (adminEmail && adminPassword.length >= 8) {
+      await run("INSERT INTO users (id, name, email, password, role, status) VALUES (?, ?, ?, ?, 'admin', 'active')",
+        [id(), "Admin", adminEmail, hashPasswordSync(adminPassword)]);
+    } else {
+      console.warn("[seed] No admin created: set ADMIN_EMAIL and ADMIN_PASSWORD (8+ characters) before first start.");
     }
+    // Sample material below has no author — it belongs to the institute.
+    const teacherId: string | null = null;
 
     const cSql = "INSERT INTO courses (id, name, description, status, price) VALUES (?, ?, ?, ?, ?)";
     const clat2026 = id(), clat2027 = id(), clatCrash = id();
     await run(cSql, [clat2026, "CLAT 2026", "Full-length CLAT 2026 preparation batch.", "active", 18999]);
     await run(cSql, [clat2027, "CLAT 2027 Foundation", "Two-year foundation programme.", "active", 12999]);
     await run(cSql, [clatCrash, "CLAT Crash Course", "60-day intensive sprint before the exam.", "active", 4999]);
-
-    for (let i = 0; i < studentIds.length; i++) {
-      await run("INSERT INTO enrollments (user_id, course_id) VALUES (?, ?)", [studentIds[i], i % 2 === 0 ? clat2026 : clat2027]);
-    }
-
-    await run("INSERT INTO payments (id, user_id, course_id, amount, status, method, invoice_no) VALUES (?, ?, ?, ?, 'paid', 'upi', ?)",
-      [id(), studentIds[0], clat2026, 18999, "CLT-100001"]);
 
     const conSql = "INSERT INTO content (id, title, type, body, status, author_id, course_id) VALUES (?, ?, ?, ?, ?, ?, ?)";
     await run(conSql, [id(), "Legal Reasoning: Torts Basics", "video", "https://youtu.be/jNQXAC9IVRw", "approved", teacherId, clat2026]);
@@ -612,12 +604,6 @@ async function seed(c: PoolClient): Promise<void> {
     await run(clsSql, [id(), "Number Systems & Averages", "Quantitative", clat2026, teacherId, iso(1440), 60, yt, "scheduled", "", ""]);
     const endedClassId = id();
     await run(clsSql, [endedClassId, "Constitution: Preamble & Rights", "Legal Reasoning", clat2026, teacherId, iso(-2880), 75, "", "ended", "https://youtu.be/jNQXAC9IVRw", "Full recording of the session."]);
-    await run("INSERT INTO class_attendance (class_id, user_id) VALUES (?, ?)", [endedClassId, studentIds[0]]);
-
-    const rahulId = studentIds[0];
-    const dSql = "INSERT INTO doubts (id, student_id, course_id, subject, body, status, answer, answered_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-    await run(dSql, [id(), rahulId, clat2026, "Legal Reasoning", "If a principle says 'no person shall be deprived of life except by procedure established by law' and the facts say police shot someone without an FIR — what's the answer?", "answered", "The action violates Article 21 — there was no procedure established by law, so it is unconstitutional. Apply only the given principle to the facts.", teacherId]);
-    await run(dSql, [id(), rahulId, clat2026, "English", "How do I finish all 5 reading-comprehension passages within 45 minutes?", "open", "", null]);
 
     const testId = id();
     await run("INSERT INTO tests (id, title, description, type, course_id, duration_min, status, created_by) VALUES (?, ?, ?, 'mock', ?, 30, 'published', ?)",
@@ -630,22 +616,10 @@ async function seed(c: PoolClient): Promise<void> {
       ["Quantitative", "If a shopkeeper sells at 20% profit and the cost is ₹500, the selling price is:", "₹520", "₹580", "₹600", "₹620", "c"],
       ["Logical Reasoning", "All roses are flowers. Some flowers fade quickly. Therefore:", "All roses fade quickly", "Some roses fade quickly", "No valid conclusion about roses fading", "Roses never fade", "c"],
     ];
-    const qIds: string[] = [];
     for (let i = 0; i < qs.length; i++) {
       const qid = id(); const q = qs[i];
       await run(qSql, [qid, testId, q[0], q[1], q[2], q[3], q[4], q[5], q[6], i]);
-      qIds.push(qid);
     }
-    const aSql = `INSERT INTO test_attempts (id, test_id, user_id, score, total, correct_cnt, wrong_cnt, unattempted, answers, status, submitted_at) VALUES (?, ?, ?, ?, 5, ?, ?, ?, ?, 'submitted', ${NOW})`;
-    await run(aSql, [id(), testId, studentIds[1], 4, 4, 1, 0, "{}"]);
-    await run(aSql, [id(), testId, studentIds[2], 2.75, 3, 1, 1, "{}"]);
-    await run(aSql, [id(), testId, rahulId, 1.75, 2, 1, 2, JSON.stringify({ [qIds[0]]: "a", [qIds[1]]: "b", [qIds[2]]: "a" })]);
-
-    const nSql = "INSERT INTO notifications (id, user_id, type, title, body, is_read) VALUES (?, ?, ?, ?, ?, ?)";
-    await run(nSql, [id(), rahulId, "doubt", "Your doubt was answered", "Anita Rao replied to your Legal Reasoning doubt.", 0]);
-    await run(nSql, [id(), rahulId, "class", "Live class starting soon", "Landmark SC Judgements is live now.", 0]);
-    await run(nSql, [id(), rahulId, "announcement", "Welcome to CLATians", "Explore your batch content, live classes and mock tests.", 1]);
-
     const lSql = "INSERT INTO leads (id, name, phone, email, interest, demo_date, message, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
     await run(lSql, [id(), "Ananya Verma", "+91 98765 43210", "ananya@example.com", "CLAT 2026", "", "Want to know about the fee structure.", "new", ""]);
     await run(lSql, [id(), "Karan Malhotra", "+91 91234 56780", "karan@example.com", "CLAT Crash Course", "", "Interested in a demo class this weekend.", "contacted", "Called on Mon, will decide after demo."]);
