@@ -12,6 +12,8 @@ import {
 } from "./auth";
 import { db, newId } from "./db";
 import { notify, notifyMany } from "./notify";
+import { sendEmail, otpEmail, emailConfigured } from "./email";
+import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { isStudentApp } from "./student-app";
 
 export type LoginState = { error?: string };
@@ -49,12 +51,39 @@ export async function logoutAction() {
   redirect("/login", RedirectType.replace);
 }
 
-export type SignupState = { error?: string };
+export type SignupState = { error?: string; step?: "verify"; email?: string; info?: string };
+
+const OTP_TTL_MS = 10 * 60_000;
+const OTP_RESEND_MS = 60_000;
+const OTP_MAX_TRIES = 5;
+const codeHash = (email: string, code: string) => createHash("sha256").update(`${email}:${code}`).digest("hex");
+
+/** Store a fresh code for this email (with the pending account) and email it. */
+async function issueCode(email: string, name: string, passwordHash: string): Promise<SignupState> {
+  const now = Date.now();
+  const prev = await db.prepare("SELECT sent_at FROM email_otps WHERE email = ?").get(email) as { sent_at: number } | undefined;
+  if (prev && now - Number(prev.sent_at) < OTP_RESEND_MS) {
+    const wait = Math.ceil((OTP_RESEND_MS - (now - Number(prev.sent_at))) / 1000);
+    return { step: "verify", email, error: `Please wait ${wait}s before asking for a new code.` };
+  }
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  await db.prepare(
+    `INSERT INTO email_otps (email, code_hash, name, password, expires_at, sent_at, attempts) VALUES (?, ?, ?, ?, ?, ?, 0)
+     ON CONFLICT (email) DO UPDATE SET code_hash = EXCLUDED.code_hash, name = EXCLUDED.name, password = EXCLUDED.password,
+       expires_at = EXCLUDED.expires_at, sent_at = EXCLUDED.sent_at, attempts = 0`
+  ).run(email, codeHash(email, code), name, passwordHash, now + OTP_TTL_MS, now);
+  const sent = await sendEmail({ to: email, ...otpEmail(name, code) });
+  if (!sent.ok) {
+    await db.prepare("DELETE FROM email_otps WHERE email = ?").run(email);
+    return { error: sent.error };
+  }
+  return { step: "verify", email, info: `We sent a 6-digit code to ${email}.` };
+}
 
 /**
- * PUBLIC self-signup — creates a student account and signs them straight in.
- * New students land on the app with the free material unlocked; paid batches
- * unlock after checkout.
+ * PUBLIC self-signup, step 1 — checks the details and emails a 6-digit code.
+ * The account is only created once the code is verified (step 2), so every
+ * student account belongs to a real, reachable email address.
  */
 export async function signupAction(
   _prev: SignupState,
@@ -70,11 +99,63 @@ export async function signupAction(
   if (await findUserByEmail(email)) {
     return { error: "An account with this email already exists — please sign in instead." };
   }
+  // Email verification switches on by itself once RESEND_API_KEY is set. Until
+  // then the live site creates the account straight away (local development
+  // still goes through the code, printed in the server log).
+  if (!emailConfigured() && process.env.NODE_ENV === "production") {
+    return createStudent(email, name, hashPassword(password));
+  }
+  return issueCode(email, name, hashPassword(password));
+}
 
+/** Step 1b — send a new code to an email that already has a pending signup. */
+export async function resendSignupCodeAction(email: string): Promise<SignupState> {
+  const e = String(email ?? "").trim().toLowerCase();
+  const row = await db.prepare("SELECT name, password FROM email_otps WHERE email = ?").get(e) as { name: string; password: string } | undefined;
+  if (!row) return { error: "Please start again — fill in your details to get a new code." };
+  return issueCode(e, row.name, row.password);
+}
+
+/** Step 2 — check the code; on success create the student account and sign in. */
+export async function verifySignupAction(
+  _prev: SignupState,
+  formData: FormData
+): Promise<SignupState> {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const code = String(formData.get("code") ?? "").replace(/\D/g, "");
+  const row = await db.prepare("SELECT code_hash, name, password, expires_at, attempts FROM email_otps WHERE email = ?").get(email) as
+    { code_hash: string; name: string; password: string; expires_at: number; attempts: number } | undefined;
+
+  if (!row) return { error: "This code has expired — please sign up again." };
+  if (Date.now() > Number(row.expires_at)) {
+    await db.prepare("DELETE FROM email_otps WHERE email = ?").run(email);
+    return { error: "This code has expired — please sign up again." };
+  }
+  if (row.attempts >= OTP_MAX_TRIES) {
+    await db.prepare("DELETE FROM email_otps WHERE email = ?").run(email);
+    return { error: "Too many wrong codes — please sign up again." };
+  }
+  const given = Buffer.from(codeHash(email, code), "hex");
+  const stored = Buffer.from(row.code_hash, "hex");
+  if (code.length !== 6 || given.length !== stored.length || !timingSafeEqual(given, stored)) {
+    await db.prepare("UPDATE email_otps SET attempts = attempts + 1 WHERE email = ?").run(email);
+    const left = OTP_MAX_TRIES - row.attempts - 1;
+    return { step: "verify", email, error: left > 0 ? `That code isn't right — ${left} ${left === 1 ? "try" : "tries"} left.` : "Too many wrong codes — please sign up again." };
+  }
+
+  await db.prepare("DELETE FROM email_otps WHERE email = ?").run(email);
+  return createStudent(email, row.name, row.password);
+}
+
+/** Create the student account (password already hashed), welcome them and sign in. */
+async function createStudent(email: string, name: string, passwordHash: string): Promise<SignupState> {
+  if (await findUserByEmail(email)) {
+    return { error: "An account with this email already exists — please sign in instead." };
+  }
   const id = newId();
   await db.prepare(
     "INSERT INTO users (id, name, email, password, role, status) VALUES (?, ?, ?, ?, 'student', 'active')"
-  ).run(id, name, email, hashPassword(password));
+  ).run(id, name, email, passwordHash);
 
   // Warm welcome + a heads-up to the admissions team.
   await notify(

@@ -53,7 +53,8 @@ import { toggleContentDoneAction } from "./lib/progress-actions";
 import { toggleSavedAction } from "./lib/saved-actions";
 import { joinClassAction } from "./lib/class-actions";
 import { askDoubtAction, postDoubtMessageAction, type DoubtMessage } from "./lib/doubt-actions";
-import { payForCourseAction, payForBatchAction } from "./lib/payment-actions";
+import { startCheckoutAction, verifyCheckoutAction } from "./lib/payment-actions";
+import { openRazorpayCheckout } from "./lib/razorpay-checkout";
 import { startTestAction, submitAttemptAction, type StartResult, type SubmitResult } from "./lib/test-actions";
 import { getTopicAction, setTopicDoneAction, askTopicDoubtAction, type TopicDetail } from "./lib/topic-actions";
 import type { StudentResources } from "./lib/resource-types";
@@ -258,17 +259,21 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
     return res;
   };
 
-  const handleEnroll = async (courseId: string, method: string) => {
-    const res = await payForCourseAction(courseId, method);
+  // Buying a batch: the server makes a Razorpay order, Razorpay Checkout
+  // takes the payment, and the server verifies it before unlocking anything.
+  const checkout = async (kind: "course" | "batch", id: string, method: string) => {
+    const start = await startCheckoutAction(kind, id, method);
+    if (!start.ok) return { ok: false, error: start.error };
+    if (start.done) { router.refresh(); return { ok: true, invoiceNo: start.invoiceNo, amount: start.amount }; }
+    const outcome = await openRazorpayCheckout(start.order, method);
+    if (outcome.status === "dismissed") return { ok: false, error: "Payment cancelled — you can try again any time." };
+    if (outcome.status === "failed") return { ok: false, error: outcome.error };
+    const res = await verifyCheckoutAction({ orderId: outcome.orderId, paymentId: outcome.paymentId, signature: outcome.signature });
     if (res.ok) router.refresh(); // unlock the batch's content/classes
     return res;
   };
-
-  const handleEnrollBatch = async (batchId: string, method: string) => {
-    const res = await payForBatchAction(batchId, method);
-    if (res.ok) router.refresh(); // unlock the batch's course content/classes
-    return res;
-  };
+  const handleEnroll = (courseId: string, method: string) => checkout("course", courseId, method);
+  const handleEnrollBatch = (batchId: string, method: string) => checkout("batch", batchId, method);
 
   const handleStartTest = async (testId: string, origin: "tests" | "topic" = "tests"): Promise<StartResult> => {
     const res = await startTestAction(testId);

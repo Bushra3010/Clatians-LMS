@@ -127,6 +127,12 @@ const SCHEMA = `
     student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at TEXT NOT NULL DEFAULT ${NOW}, PRIMARY KEY (guardian_id, student_id)
   );
+  -- Signup email verification: one pending code per email. The code and the
+  -- chosen password are stored hashed; the row is deleted once verified.
+  CREATE TABLE IF NOT EXISTS email_otps (
+    email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, name TEXT NOT NULL, password TEXT NOT NULL,
+    expires_at BIGINT NOT NULL, sent_at BIGINT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
+  );
   CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at TEXT NOT NULL DEFAULT ${NOW}
@@ -167,6 +173,17 @@ const SCHEMA = `
     status TEXT NOT NULL DEFAULT 'paid', method TEXT NOT NULL DEFAULT 'upi',
     invoice_no TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT ${NOW}
   );
+  -- Razorpay: each checkout creates an order here first; the batch unlocks
+  -- only after the payment's signature is verified (or the webhook confirms it).
+  CREATE TABLE IF NOT EXISTS payment_orders (
+    order_id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL, target_id TEXT NOT NULL, course_id TEXT NOT NULL,
+    amount INTEGER NOT NULL, discount INTEGER NOT NULL DEFAULT 0, method TEXT NOT NULL DEFAULT 'upi',
+    status TEXT NOT NULL DEFAULT 'created', payment_id TEXT NOT NULL DEFAULT '', invoice_no TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  ALTER TABLE payments ADD COLUMN IF NOT EXISTS gateway_order_id TEXT NOT NULL DEFAULT '';
+  ALTER TABLE payments ADD COLUMN IF NOT EXISTS gateway_payment_id TEXT NOT NULL DEFAULT '';
   CREATE TABLE IF NOT EXISTS enrollments (
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,

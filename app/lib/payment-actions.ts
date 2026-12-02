@@ -1,137 +1,90 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { db, newId } from "./db";
+import { db } from "./db";
 import { requireRole } from "./auth";
-import { notify } from "./notify";
-
-type Course = { id: string; price: number };
+import { quoteFor, fulfil, newInvoiceNo, completeOrder, type Kind } from "./payments";
+import { razorpayConfigured, razorpayKeyId, createOrder, fetchPayment, verifyCheckoutSignature } from "./razorpay";
 
 /**
- * Enrol the current student into a batch. Paid batches go through a SIMULATED
- * payment (test-mode) — swap this for a real gateway's verify webhook later.
- * On success we record an invoice and create the enrollment, which is what
- * unlocks the batch's content, live classes and attendance.
+ * Buying a course or batch with Razorpay:
+ *   1. startCheckoutAction  — prices it and creates a Razorpay order
+ *   2. the browser opens Razorpay Checkout; the student pays
+ *   3. verifyCheckoutAction — checks Razorpay's signature and the payment,
+ *      then unlocks the batch. Nothing unlocks without a verified payment.
+ * Free batches unlock at step 1. The webhook (/api/razorpay/webhook) completes
+ * an order if the student closes the page before step 3.
  */
-export async function payForCourseAction(courseId: string, method = "upi") {
+
+export type CheckoutStart =
+  | { ok: true; done: true; invoiceNo: string; amount: number }
+  | { ok: true; done: false; order: { id: string; amount: number; currency: string; keyId: string; description: string; name: string; email: string } }
+  | { ok: false; error: string };
+
+const METHODS = new Set(["upi", "card", "netbanking", "wallet"]);
+
+export async function startCheckoutAction(kind: Kind, targetId: string, method = "upi"): Promise<CheckoutStart> {
   const user = await requireRole(["student"]);
+  if (kind !== "course" && kind !== "batch") return { ok: false, error: "Unknown purchase." };
+  const q = await quoteFor(user.id, kind, String(targetId ?? ""));
+  if ("error" in q) return { ok: false, error: q.error };
+  const pay = METHODS.has(method) ? method : "upi";
 
-  const course = await db
-    .prepare("SELECT id, price FROM courses WHERE id = ? AND status = 'active'")
-    .get(courseId) as Course | undefined;
-  if (!course) return { ok: false, error: "This batch is not available." };
-
-  const already = await db
-    .prepare("SELECT 1 FROM enrollments WHERE user_id = ? AND course_id = ?")
-    .get(user.id, courseId);
-  if (already) return { ok: false, error: "You are already enrolled in this batch." };
-
-  // ── Simulated payment authorization ──
-  // A real integration would create an order, redirect to the gateway, and
-  // confirm via webhook/signature before this point. Here we treat it as paid.
-  const invoiceNo = "CLT-" + Date.now().toString().slice(-8);
-
-  // The invoice records exactly what checkout showed: price + 18% GST,
-  // minus any referral credit.
-  let discount = 0;
-  let amount = course.price;
-  if (course.price > 0) {
-    const gross = course.price + Math.round(course.price * 0.18); // matches the checkout GST line
-    const row = await db.prepare("SELECT referral_credit FROM users WHERE id = ?").get(user.id) as { referral_credit: number } | undefined;
-    discount = Math.min(row?.referral_credit ?? 0, gross);
-    amount = gross - discount;
-    if (discount > 0) {
-      await db.prepare("UPDATE users SET referral_credit = referral_credit - ? WHERE id = ?").run(discount, user.id);
-    }
-    await db.prepare(
-      `INSERT INTO payments (id, user_id, course_id, amount, status, method, invoice_no)
-       VALUES (?, ?, ?, ?, 'paid', ?, ?)`
-    ).run(newId(), user.id, courseId, amount, method, invoiceNo);
+  // Free (or fully covered by referral credit): unlock straight away.
+  if (q.amount === 0) {
+    const invoiceNo = newInvoiceNo();
+    await fulfil(user.id, q, { method: q.discount > 0 ? "referral" : "free", invoiceNo });
+    return { ok: true, done: true, invoiceNo, amount: 0 };
   }
-  await db.prepare(
-    "INSERT INTO enrollments (user_id, course_id) VALUES (?, ?) ON CONFLICT DO NOTHING"
-  ).run(user.id, courseId);
-  // A just-bought course becomes the one heading the student's home screen.
-  await db.prepare("UPDATE users SET selected_course_id = ? WHERE id = ?").run(courseId, user.id);
 
-  await notify(
-    user.id,
-    "payment",
-    course.price > 0 ? "Payment successful" : "Enrolled",
-    course.price > 0
-      ? `Invoice ${invoiceNo} · ₹${amount.toLocaleString("en-IN")}${discount > 0 ? ` (₹${discount.toLocaleString("en-IN")} referral credit applied)` : ""}. Your batch is now unlocked.`
-      : "Your free batch is now unlocked."
-  );
+  if (!razorpayConfigured()) {
+    // Local development without keys: a clearly-labelled test purchase.
+    if (process.env.NODE_ENV !== "production") {
+      const invoiceNo = newInvoiceNo();
+      await fulfil(user.id, q, { method: "test", invoiceNo });
+      return { ok: true, done: true, invoiceNo, amount: q.amount };
+    }
+    return { ok: false, error: "Online payment isn't available right now. Please contact CLATians to enrol." };
+  }
 
-  revalidatePath("/");
-  return { ok: true, invoiceNo, amount, discount };
+  try {
+    const order = await createOrder(q.amount, newInvoiceNo(), { user_id: user.id, kind, target_id: q.targetId });
+    await db.prepare(
+      `INSERT INTO payment_orders (order_id, user_id, kind, target_id, course_id, amount, discount, method)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(order.id, user.id, kind, q.targetId, q.courseId, q.amount, q.discount, pay);
+    return {
+      ok: true, done: false,
+      order: { id: order.id, amount: order.amount, currency: order.currency, keyId: razorpayKeyId(), description: q.label, name: user.name, email: user.email },
+    };
+  } catch (e) {
+    console.error("Razorpay order failed", e);
+    return { ok: false, error: "Couldn't start the payment. Please try again." };
+  }
 }
 
-type BatchRow = { id: string; name: string; course_id: string | null; fee: number; seats: number; filled: number };
+export type CheckoutResult = { ok: boolean; invoiceNo?: string; amount?: number; error?: string };
 
-/**
- * Enrol the current student into a specific batch of a course — the same
- * simulated payment as payForCourseAction, but charged at the batch's fee.
- *
- * Access in the LMS is gated on `enrollments(user_id, course_id)`: content,
- * live classes, tests and attendance all key off the course. So joining a
- * batch also enrols the student in the batch's parent course, and the batch
- * row records which cohort they're actually in.
- */
-export async function payForBatchAction(batchId: string, method = "upi") {
+export async function verifyCheckoutAction(input: { orderId: string; paymentId: string; signature: string }): Promise<CheckoutResult> {
   const user = await requireRole(["student"]);
+  const orderId = String(input?.orderId ?? ""), paymentId = String(input?.paymentId ?? ""), signature = String(input?.signature ?? "");
 
-  const batch = await db
-    .prepare("SELECT id, name, course_id, fee, seats, filled FROM batches WHERE id = ?")
-    .get(batchId) as BatchRow | undefined;
-  if (!batch) return { ok: false as const, error: "This batch is not available." };
-  if (!batch.course_id) return { ok: false as const, error: "This batch isn't linked to a course yet." };
-  if (batch.seats > 0 && batch.filled >= batch.seats) {
-    return { ok: false as const, error: "This batch is full." };
+  const row = await db.prepare("SELECT user_id, amount, status, invoice_no FROM payment_orders WHERE order_id = ?").get(orderId) as
+    { user_id: string; amount: number; status: string; invoice_no: string } | undefined;
+  if (!row || row.user_id !== user.id) return { ok: false, error: "We couldn't find this payment." };
+  if (row.status === "paid") return { ok: true, invoiceNo: row.invoice_no, amount: row.amount };
+
+  if (!verifyCheckoutSignature(orderId, paymentId, signature)) {
+    return { ok: false, error: "We couldn't verify this payment. If money was deducted, contact us with your payment ID." };
   }
-
-  const already = await db
-    .prepare("SELECT 1 FROM batch_enrollments WHERE user_id = ? AND batch_id = ?")
-    .get(user.id, batchId);
-  if (already) return { ok: false as const, error: "You are already enrolled in this batch." };
-
-  const invoiceNo = "CLT-" + Date.now().toString().slice(-8);
-  let discount = 0;
-  let amount = batch.fee;
-
-  if (batch.fee > 0) {
-    const gross = batch.fee + Math.round(batch.fee * 0.18); // matches the checkout GST line
-    const row = await db.prepare("SELECT referral_credit FROM users WHERE id = ?").get(user.id) as { referral_credit: number } | undefined;
-    discount = Math.min(row?.referral_credit ?? 0, gross);
-    amount = gross - discount;
-    if (discount > 0) {
-      await db.prepare("UPDATE users SET referral_credit = referral_credit - ? WHERE id = ?").run(discount, user.id);
+  // Belt and braces: ask Razorpay what actually happened to this payment.
+  try {
+    const p = await fetchPayment(paymentId);
+    if (p.order_id !== orderId || p.amount !== row.amount * 100 || !["captured", "authorized"].includes(p.status)) {
+      return { ok: false, error: "This payment isn't complete yet. If money was deducted, it will reflect shortly." };
     }
-    await db.prepare(
-      `INSERT INTO payments (id, user_id, course_id, amount, status, method, invoice_no)
-       VALUES (?, ?, ?, ?, 'paid', ?, ?)`
-    ).run(newId(), user.id, batch.course_id, amount, method, invoiceNo);
+  } catch (e) {
+    console.error("Razorpay payment lookup failed", e);
+    return { ok: false, error: "We couldn't confirm the payment right now. If money was deducted, your batch unlocks shortly." };
   }
-
-  await db.prepare(
-    `INSERT INTO batch_enrollments (id, batch_id, user_id, amount, status)
-     VALUES (?, ?, ?, ?, 'active')`
-  ).run(newId(), batchId, user.id, amount);
-  await db.prepare("UPDATE batches SET filled = filled + 1 WHERE id = ?").run(batchId);
-  await db.prepare(
-    "INSERT INTO enrollments (user_id, course_id) VALUES (?, ?) ON CONFLICT DO NOTHING"
-  ).run(user.id, batch.course_id);
-  await db.prepare("UPDATE users SET selected_course_id = ? WHERE id = ?").run(batch.course_id, user.id);
-
-  await notify(
-    user.id,
-    "payment",
-    batch.fee > 0 ? "Payment successful" : "Enrolled",
-    batch.fee > 0
-      ? `Invoice ${invoiceNo} · ₹${amount.toLocaleString("en-IN")} for ${batch.name}${discount > 0 ? ` (₹${discount.toLocaleString("en-IN")} referral credit applied)` : ""}. Your batch is now unlocked.`
-      : `${batch.name} is now unlocked.`
-  );
-
-  revalidatePath("/");
-  return { ok: true as const, invoiceNo, amount, discount };
+  return completeOrder(orderId, paymentId);
 }

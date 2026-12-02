@@ -509,9 +509,9 @@ export default function CoursesScreen({ catalog, onEnroll, onEnrollBatch, onOpen
                   );
                 })}
               </div>
-              <div style={{ background: "var(--gold-tint)", borderRadius: 12, padding: "9px 12px", marginTop: 12, display: "flex", gap: 6, alignItems: "flex-start" }}>
-                <AppIcon name="info" size={13} color="var(--gold-dark)" style={{ marginTop: 1, flexShrink: 0 }} />
-                <p style={{ margin: 0, fontSize: 11.5, color: "var(--gold-dark)", lineHeight: 1.45 }}>Test mode: this is a simulated payment. No real money is charged.</p>
+              <div style={{ background: "var(--success)", borderRadius: 12, padding: "9px 12px", marginTop: 12, display: "flex", gap: 6, alignItems: "flex-start" }}>
+                <AppIcon name="shield" size={13} color="var(--success-text)" style={{ marginTop: 1, flexShrink: 0 }} />
+                <p style={{ margin: 0, fontSize: 11.5, color: "var(--success-text)", lineHeight: 1.45 }}>Secure payment by Razorpay — UPI, cards, netbanking & wallets. Your batch unlocks as soon as the payment is confirmed.</p>
               </div>
             </div>
           )}
