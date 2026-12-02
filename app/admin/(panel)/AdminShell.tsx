@@ -25,6 +25,7 @@ const NAV = [
   { href: "/admin/announcements", label: "Announcements", icon: "◔" },
   { href: "/admin/payments", label: "Fees & Payments", icon: "₹" },
   { href: "/admin/audit", label: "Audit Log", icon: "◇" },
+  { href: "/admin/account", label: "My Account", icon: "◎" },
 ];
 
 export default function AdminShell({

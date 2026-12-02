@@ -16,6 +16,7 @@ const NAV = [
   { href: "/teacher/resources", label: "Content Library", icon: "▤" },
   { href: "/teacher/tests", label: "Test Series", icon: "✎" },
   { href: "/teacher/doubts", label: "Doubts", icon: "?" },
+  { href: "/teacher/account", label: "My Account", icon: "◎" },
 ];
 
 export default function TeacherShell({
