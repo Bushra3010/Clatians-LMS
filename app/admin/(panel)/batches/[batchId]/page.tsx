@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { db } from "@/app/lib/db";
 import { requireAdmin } from "@/app/lib/auth";
-import { setBatchStatusAction, deleteBatchAction } from "../../../actions";
+import { setBatchStatusAction, deleteBatchAction, editBatchAction } from "../../../actions";
+import RichTextEditor from "@/app/components/manage/RichTextEditor";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +14,10 @@ export default async function BatchDetailPage({ params }: { params: Promise<{ ba
     `SELECT b.*, c.name AS course_name FROM batches b
      LEFT JOIN courses c ON c.id = b.course_id
      WHERE b.id = ?`
-  ).get(batchId) as { id: string; name: string; course_name: string | null; course_id: string | null; category: string; start_date: string; end_date: string; mode: string; seats: number; filled: number; fee: number; status: string; language: string; batch_type: string; chips: string; highlights: string; syllabus: string } | undefined;
+  ).get(batchId) as { id: string; name: string; course_name: string | null; course_id: string | null; category: string; exam: string; batch_code: string; start_date: string; end_date: string; duration: string; schedule: string; mode: string; seats: number; filled: number; fee: number; original_fee: number; emi: string; offer: string; status: string; language: string; batch_type: string; description: string; chips: string; highlights: string; syllabus: string } | undefined;
 
   if (!batch) return <div className="p-6 text-red-600">Batch not found</div>;
+  const courses = await db.prepare("SELECT id, name FROM courses ORDER BY name").all() as { id: string; name: string }[];
 
   // The roster is the batch's own enrollments — course enrollments are broader.
   const enrolled = await db.prepare(
@@ -81,6 +83,55 @@ export default async function BatchDetailPage({ params }: { params: Promise<{ ba
         </div>
       </div>
 
+      {/* Edit everything students see about this batch */}
+      <details className="rounded-xl bg-white border border-slate-200 mb-6 group" open={false}>
+        <summary className="cursor-pointer list-none px-5 py-4 flex items-center justify-between">
+          <span className="text-sm font-semibold text-slate-900">Edit batch details</span>
+          <span className="rounded-lg bg-blue-600 text-white text-xs font-semibold px-3 py-1.5 group-open:bg-slate-200 group-open:text-slate-700">Edit</span>
+        </summary>
+        <form action={editBatchAction} className="border-t border-slate-100 p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <input type="hidden" name="batchId" value={batch.id} />
+          <F label="Batch name" span><input name="name" required defaultValue={batch.name} className={inp} /></F>
+          <F label="Course">
+            <select name="courseId" defaultValue={batch.course_id ?? ""} className={inp}>
+              {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </F>
+          <F label="Category">
+            <select name="category" defaultValue={batch.category} className={inp}>
+              {withCurrent(["offline", "online", "mock"], batch.category).map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </F>
+          <F label="Exam"><input name="exam" defaultValue={batch.exam ?? ""} className={inp} placeholder="CLAT 2027" /></F>
+          <F label="Batch code"><input name="batchCode" defaultValue={batch.batch_code ?? ""} className={inp} /></F>
+          <F label="Start date"><input name="startDate" type="date" defaultValue={batch.start_date ?? ""} className={inp} /></F>
+          <F label="End date"><input name="endDate" type="date" defaultValue={batch.end_date ?? ""} className={inp} /></F>
+          <F label="Duration"><input name="duration" defaultValue={batch.duration ?? ""} className={inp} placeholder="10 months" /></F>
+          <F label="Schedule"><input name="schedule" defaultValue={batch.schedule ?? ""} className={inp} placeholder="Mon–Fri, 6–8 PM" /></F>
+          <F label="Mode">
+            <select name="mode" defaultValue={batch.mode ?? ""} className={inp}>
+              {withCurrent(["Offline", "Online Live", "Online Recorded", "Hybrid"], batch.mode).map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+          </F>
+          <F label="Language">
+            <select name="language" defaultValue={batch.language || "Hinglish"} className={inp}>
+              {withCurrent(["Hinglish", "English", "Bilingual"], batch.language).map((l) => <option key={l}>{l}</option>)}
+            </select>
+          </F>
+          <F label="Batch type"><input name="batchType" defaultValue={batch.batch_type ?? ""} className={inp} placeholder="Weekend / Regular" /></F>
+          <F label="Seats"><input name="seats" type="number" min={0} defaultValue={batch.seats} className={inp} /></F>
+          <F label="Fee (₹)"><input name="fee" type="number" min={0} defaultValue={batch.fee} className={inp} /></F>
+          <F label="Original fee (₹, shown struck out)"><input name="originalFee" type="number" min={0} defaultValue={batch.original_fee ?? 0} className={inp} /></F>
+          <F label="EMI text"><input name="emi" defaultValue={batch.emi ?? ""} className={inp} placeholder="₹2,000/month" /></F>
+          <F label="Offer text" span><input name="offer" defaultValue={batch.offer ?? ""} className={inp} placeholder="Early bird 20% off" /></F>
+          <F label="Highlights (one per line)" full><textarea name="highlights" rows={4} defaultValue={highlights.join("\n")} className={inp} /></F>
+          <F label="Description" full><RichTextEditor name="description" defaultValue={batch.description ?? ""} rows={6} /></F>
+          <div className="sm:col-span-2 lg:col-span-3 flex justify-end">
+            <button className="rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-5 py-2">Save changes</button>
+          </div>
+        </form>
+      </details>
+
       {highlights.length > 0 && (
         <div className="rounded-xl bg-white border border-slate-200 p-5 mb-6">
           <h3 className="text-sm font-semibold text-slate-900 mb-2">Highlights</h3>
@@ -120,4 +171,20 @@ export default async function BatchDetailPage({ params }: { params: Promise<{ ba
       </div>
     </div>
   );
+}
+
+const inp = "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none";
+
+function F({ label, span, full, children }: { label: string; span?: boolean; full?: boolean; children: React.ReactNode }) {
+  return (
+    <label className={`block ${full ? "sm:col-span-2 lg:col-span-3" : span ? "sm:col-span-2" : ""}`}>
+      <span className="block text-xs font-medium text-slate-600 mb-1">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+/** A fixed list of choices plus whatever the batch already has, so editing never silently changes it. */
+function withCurrent(list: string[], current: string | null | undefined): string[] {
+  return current && !list.includes(current) ? [current, ...list] : list;
 }

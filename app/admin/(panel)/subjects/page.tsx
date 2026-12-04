@@ -1,6 +1,6 @@
 import { db } from "@/app/lib/db";
 import { requireAdmin } from "@/app/lib/auth";
-import { createSubjectAction, deleteSubjectAction } from "../../actions";
+import { createSubjectAction, deleteSubjectAction, editSubjectAction } from "../../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +47,20 @@ export default async function SubjectsPage() {
               </div>
             </div>
             <p className="text-sm text-slate-500 mb-4">{s.description}</p>
+            <details className="mb-3">
+              <summary className="cursor-pointer text-xs font-semibold text-blue-600">Edit subject</summary>
+              <form action={editSubjectAction} className="mt-3 space-y-2">
+                <input type="hidden" name="subjectId" value={s.id} />
+                <label className="block"><span className="block text-xs font-medium text-slate-600 mb-1">Name</span><input name="name" required defaultValue={s.name} className={inputCls} /></label>
+                <label className="block"><span className="block text-xs font-medium text-slate-600 mb-1">Description</span><textarea name="description" rows={2} defaultValue={s.description} className={inputCls} /></label>
+                <div className="grid grid-cols-3 gap-2">
+                  <label className="block"><span className="block text-xs font-medium text-slate-600 mb-1">Icon</span><input name="icon" maxLength={4} defaultValue={s.icon} className={inputCls} /></label>
+                  <label className="block"><span className="block text-xs font-medium text-slate-600 mb-1">Colour</span><input name="color" defaultValue={s.color} className={inputCls} /></label>
+                  <label className="block"><span className="block text-xs font-medium text-slate-600 mb-1">Order</span><input name="sortOrder" type="number" defaultValue={s.sort_order} className={inputCls} /></label>
+                </div>
+                <div className="flex justify-end"><button className="rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-1.5">Save</button></div>
+              </form>
+            </details>
             <div className="flex gap-2">
               <form action={deleteSubjectAction}>
                 <input type="hidden" name="subjectId" value={s.id} />

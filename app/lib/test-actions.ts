@@ -111,8 +111,9 @@ export async function createTestAction(formData: FormData) {
 }
 
 export async function addQuestionAction(formData: FormData) {
-  await requireRole(["teacher", "admin"]);
+  const user = await requireRole(["teacher", "admin"]);
   const testId = String(formData.get("testId") ?? "");
+  if (!await canManageTest(user, testId)) return;
   const text = String(formData.get("text") ?? "").trim();
   const a = String(formData.get("a") ?? "").trim();
   const b = String(formData.get("b") ?? "").trim();
@@ -140,8 +141,9 @@ export async function addQuestionAction(formData: FormData) {
  * the identical passage and they land consecutively in the paper.
  */
 export async function addComprehensionAction(formData: FormData) {
-  await requireRole(["teacher", "admin"]);
+  const user = await requireRole(["teacher", "admin"]);
   const testId = String(formData.get("testId") ?? "");
+  if (!await canManageTest(user, testId)) return;
   const passage = String(formData.get("passage") ?? "").trim();
   const subject = String(formData.get("subject") ?? "").trim();
   if (!testId || !passage) return;
@@ -169,11 +171,18 @@ export async function addComprehensionAction(formData: FormData) {
   revalidatePath("/");
 }
 
+/** A teacher may only manage their own tests; an admin manages all. */
+async function canManageTest(user: { id: string; role: string }, testId: string): Promise<boolean> {
+  const t = await db.prepare("SELECT created_by FROM tests WHERE id=?").get(testId) as { created_by: string | null } | undefined;
+  return !!t && (user.role === "admin" || t.created_by === user.id);
+}
+
 export async function setTestStatusAction(formData: FormData) {
   const user = await requireRole(["teacher", "admin"]);
   const testId = String(formData.get("testId") ?? "");
   const status = String(formData.get("status") ?? "");
   if (!["draft", "published"].includes(status)) return;
+  if (!await canManageTest(user, testId)) return;
   const t = await db.prepare("SELECT title FROM tests WHERE id=?").get(testId) as { title: string } | undefined;
   await db.prepare("UPDATE tests SET status=? WHERE id=?").run(status, testId);
   await logAudit(user, status === "published" ? "Published test" : "Unpublished test", t?.title ?? testId);
@@ -183,9 +192,12 @@ export async function setTestStatusAction(formData: FormData) {
 }
 
 export async function deleteTestAction(formData: FormData) {
-  await requireRole(["teacher", "admin"]);
+  const user = await requireRole(["teacher", "admin"]);
   const testId = String(formData.get("testId") ?? "");
+  if (!await canManageTest(user, testId)) return;
+  const t = await db.prepare("SELECT title FROM tests WHERE id=?").get(testId) as { title: string } | undefined;
   await db.prepare("DELETE FROM tests WHERE id=?").run(testId);
+  await logAudit(user, "Deleted test", t?.title ?? testId);
   revalidatePath("/teacher/tests");
   revalidatePath("/admin/tests");
   revalidatePath("/");
@@ -228,6 +240,30 @@ export async function deleteQuestionAction(formData: FormData) {
   if (user.role !== "admin" && owner.created_by !== user.id) return;
 
   await db.prepare("DELETE FROM questions WHERE id=?").run(questionId);
+  revalidatePath("/teacher/tests");
+  revalidatePath("/admin/tests");
+  revalidatePath("/");
+}
+
+/** Edit one question — text, passage, options, answer, solution, marks. */
+export async function editQuestionAction(formData: FormData) {
+  const user = await requireRole(["teacher", "admin"]);
+  const questionId = String(formData.get("questionId") ?? "");
+  const row = await db.prepare("SELECT test_id FROM questions WHERE id = ?").get(questionId) as { test_id: string } | undefined;
+  if (!row || !await canManageTest(user, row.test_id)) return;
+
+  const f = (k: string) => String(formData.get(k) ?? "").trim();
+  const correct = f("correct");
+  if (!f("text") || !f("a") || !f("b") || !f("c") || !f("d") || !["a", "b", "c", "d"].includes(correct)) return;
+  const num = (k: string, dflt: number) => { const n = Number(formData.get(k)); return Number.isFinite(n) ? n : dflt; };
+
+  await db.prepare(
+    `UPDATE questions SET subject = ?, passage = ?, text = ?, opt_a = ?, opt_b = ?, opt_c = ?, opt_d = ?,
+       correct = ?, explanation = ?, marks = ?, negative = ? WHERE id = ?`
+  ).run(f("subject"), f("passage"), f("text"), f("a"), f("b"), f("c"), f("d"), correct, f("explanation"),
+    Math.max(0, num("marks", 1)), Math.max(0, num("negative", 0.25)), questionId);
+
+  await logAudit(user, "Edited question", f("text").slice(0, 80));
   revalidatePath("/teacher/tests");
   revalidatePath("/admin/tests");
   revalidatePath("/");

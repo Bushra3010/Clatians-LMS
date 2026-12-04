@@ -1,4 +1,5 @@
 "use client";
+import { RichText } from "../AiText";
 import { useState } from "react";
 import type { Tip } from "../../lib/resource-types";
 import { AppIcon, subjectIconName, type IconName } from "../AppIcon";
@@ -45,7 +46,7 @@ export default function TipsTricksPage({ onBack, tips, savedKeys, onToggleSave }
                     {tip.points.length > 0 && <span style={{ fontSize: 10.5, color: "var(--ink-soft)" }}>{tip.points.length} strategies</span>}
                   </div>
                   <p style={{ margin: "0 0 6px", fontSize: 14, fontWeight: 800, color: "var(--ink)", lineHeight: 1.35 }}>{tip.title}</p>
-                  <p style={{ margin: 0, fontSize: 12.5, color: "var(--ink-soft)", lineHeight: 1.45 }}>{tip.body}</p>
+                  <div style={{ margin: 0, fontSize: 12.5, color: "var(--ink-soft)", lineHeight: 1.45 }}><RichText text={tip.body} /></div>
                 </div>
                 <AppIcon name="chevronRight" size={18} color="var(--text-muted)" style={{ transform: expanded === i ? "rotate(90deg)" : "rotate(0deg)", transition: "transform 0.2s", marginTop: 2 }} />
               </div>

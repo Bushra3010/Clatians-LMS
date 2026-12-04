@@ -1,6 +1,6 @@
 import { db } from "@/app/lib/db";
 import { requireRole } from "@/app/lib/auth";
-import { createTestAction, addQuestionAction, addComprehensionAction, setTestStatusAction, deleteTestAction, editTestAction, deleteQuestionAction } from "@/app/lib/test-actions";
+import { createTestAction, addQuestionAction, addComprehensionAction, setTestStatusAction, deleteTestAction, editTestAction, deleteQuestionAction, editQuestionAction } from "@/app/lib/test-actions";
 import { aiConfigured } from "@/app/lib/ai";
 import AiGenerateForm from "@/app/components/AiGenerateForm";
 import ExportCsvButton from "@/app/components/ExportCsvButton";
@@ -9,8 +9,8 @@ import { fmtIST } from "@/app/lib/dates";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60; // AI question generation can take up to ~40s
 
-type Test = { id: string; title: string; type: string; status: string; duration_min: number; course: string | null; course_id: string | null; qcount: number; attempts: number };
-type Q = { id: string; test_id: string; subject: string; text: string; correct: string };
+type Test = { id: string; title: string; type: string; status: string; duration_min: number; course: string | null; course_id: string | null; qcount: number; attempts: number; author: string | null };
+type Q = { id: string; test_id: string; subject: string; text: string; correct: string; passage: string; opt_a: string; opt_b: string; opt_c: string; opt_d: string; explanation: string; marks: number; negative: number };
 type Course = { id: string; name: string };
 
 const inputCls = "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-gold-500 focus:ring-1 focus:ring-gold-500 outline-none";
@@ -18,25 +18,31 @@ const inputCls = "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm te
 export default async function TeacherTestsPage() {
   const user = await requireRole(["teacher", "admin"]);
 
+  // Teachers see their own tests; the admin sees and manages every test.
+  const isAdmin = user.role === "admin";
+  const mine = isAdmin ? "TRUE" : "created_by = ?";
+  const who: string[] = isAdmin ? [] : [user.id];
+
   const tests = await db.prepare(
-    `SELECT t.id, t.title, t.type, t.status, t.duration_min, t.course_id, c.name AS course,
+    `SELECT t.id, t.title, t.type, t.status, t.duration_min, t.course_id, c.name AS course, u.name AS author,
             (SELECT COUNT(*) FROM questions q WHERE q.test_id=t.id) AS qcount,
             (SELECT COUNT(*) FROM test_attempts a WHERE a.test_id=t.id AND a.status='submitted') AS attempts
-     FROM tests t LEFT JOIN courses c ON c.id=t.course_id
-     WHERE t.created_by=? ORDER BY t.created_at DESC`
-  ).all(user.id) as Test[];
+     FROM tests t LEFT JOIN courses c ON c.id=t.course_id LEFT JOIN users u ON u.id=t.created_by
+     WHERE ${isAdmin ? "TRUE" : "t.created_by = ?"} ORDER BY t.created_at DESC`
+  ).all(...who) as Test[];
 
   const questions = await db.prepare(
-    `SELECT q.id, q.test_id, q.subject, q.text, q.correct FROM questions q
-     WHERE q.test_id IN (SELECT id FROM tests WHERE created_by=?) ORDER BY q.order_idx`
-  ).all(user.id) as Q[];
+    `SELECT q.id, q.test_id, q.subject, q.text, q.correct, q.passage, q.opt_a, q.opt_b, q.opt_c, q.opt_d, q.explanation, q.marks, q.negative
+     FROM questions q
+     WHERE q.test_id IN (SELECT id FROM tests WHERE ${mine}) ORDER BY q.order_idx`
+  ).all(...who) as Q[];
   const qByTest = (id: string) => questions.filter((q) => q.test_id === id);
 
   // ── Item analysis: per-question answer distribution across submitted attempts ──
   const attemptRows = await db.prepare(
     `SELECT test_id, score, total, answers FROM test_attempts
-     WHERE status='submitted' AND test_id IN (SELECT id FROM tests WHERE created_by=?)`
-  ).all(user.id) as { test_id: string; score: number; total: number; answers: string }[];
+     WHERE status='submitted' AND test_id IN (SELECT id FROM tests WHERE ${mine})`
+  ).all(...who) as { test_id: string; score: number; total: number; answers: string }[];
 
   type QStat = { a: number; b: number; c: number; d: number; correct: number; answered: number };
   const qStats = new Map<string, QStat>(); // by question id
@@ -69,9 +75,9 @@ export default async function TeacherTestsPage() {
   const results = await db.prepare(
     `SELECT a.test_id, u.name AS student, a.score, a.total, a.submitted_at
      FROM test_attempts a JOIN users u ON u.id = a.user_id
-     WHERE a.status='submitted' AND a.test_id IN (SELECT id FROM tests WHERE created_by=?)
+     WHERE a.status='submitted' AND a.test_id IN (SELECT id FROM tests WHERE ${mine})
      ORDER BY a.score DESC, a.submitted_at ASC`
-  ).all(user.id) as { test_id: string; student: string; score: number; total: number; submitted_at: string | null }[];
+  ).all(...who) as { test_id: string; student: string; score: number; total: number; submitted_at: string | null }[];
   const resultRowsFor = (testId: string) =>
     results
       .filter((r) => r.test_id === testId)
@@ -108,7 +114,7 @@ export default async function TeacherTestsPage() {
     <div className="p-4 sm:p-6 lg:p-8">
       <header className="mb-6">
         <h1 className="text-2xl font-semibold text-slate-900">Test Series</h1>
-        <p className="text-sm text-slate-500">Build mock tests — publish once you&apos;ve added questions</p>
+        <p className="text-sm text-slate-500">{isAdmin ? "Every test students see — create, edit questions, publish or delete" : "Build mock tests — publish once you've added questions"}</p>
       </header>
 
       {/* Create test */}
@@ -146,7 +152,7 @@ export default async function TeacherTestsPage() {
                   <span className="text-xs text-slate-400 capitalize">{t.type}</span>
                 </div>
                 <h3 className="text-sm font-semibold text-slate-900 mt-1">{t.title}</h3>
-                <p className="text-xs text-slate-400 mt-1">{t.qcount} questions · {t.duration_min} min · {t.course ?? "All batches"} · {t.attempts} attempts</p>
+                <p className="text-xs text-slate-400 mt-1">{t.qcount} questions · {t.duration_min} min · {t.course ?? "All batches"} · {t.attempts} attempts{isAdmin && t.author ? ` · by ${t.author}` : ""}</p>
               </div>
               <div className="shrink-0 flex flex-col gap-2">
                 <form action={setTestStatusAction}>
@@ -169,9 +175,40 @@ export default async function TeacherTestsPage() {
               <ol className="mt-4 border-t border-slate-100 pt-3 space-y-1.5">
                 {qByTest(t.id).map((q, i) => (
                   <li key={q.id} className="flex items-start justify-between gap-3 text-sm text-slate-700">
-                    <span className="min-w-0">
+                    <span className="min-w-0 flex-1">
                       <span className="text-slate-400 mr-1">{i + 1}.</span>
                       {q.text} <span className="text-xs text-green-700 font-medium">(ans: {q.correct.toUpperCase()})</span>
+                      <details className="mt-1">
+                        <summary className="cursor-pointer text-xs font-semibold text-blue-600">Edit question</summary>
+                        <form action={editQuestionAction} className="mt-2 mb-3 grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                          <input type="hidden" name="questionId" value={q.id} />
+                          <label className="block"><span className="block text-xs font-medium text-slate-600 mb-1">Section</span>
+                            <input name="subject" defaultValue={q.subject} className={inputCls} /></label>
+                          <div className="grid grid-cols-2 gap-2">
+                            <label className="block"><span className="block text-xs font-medium text-slate-600 mb-1">Marks</span>
+                              <input name="marks" type="number" step="0.25" min={0} defaultValue={q.marks} className={inputCls} /></label>
+                            <label className="block"><span className="block text-xs font-medium text-slate-600 mb-1">Negative</span>
+                              <input name="negative" type="number" step="0.25" min={0} defaultValue={q.negative} className={inputCls} /></label>
+                          </div>
+                          <label className="block sm:col-span-2"><span className="block text-xs font-medium text-slate-600 mb-1">Passage (optional)</span>
+                            <textarea name="passage" rows={3} defaultValue={q.passage} className={inputCls + " resize-y"} /></label>
+                          <label className="block sm:col-span-2"><span className="block text-xs font-medium text-slate-600 mb-1">Question</span>
+                            <textarea name="text" required rows={2} defaultValue={q.text} className={inputCls + " resize-y"} /></label>
+                          {(["a", "b", "c", "d"] as const).map((o) => (
+                            <label key={o} className="block"><span className="block text-xs font-medium text-slate-600 mb-1">Option {o.toUpperCase()}</span>
+                              <input name={o} required defaultValue={q[`opt_${o}`]} className={inputCls} /></label>
+                          ))}
+                          <label className="block"><span className="block text-xs font-medium text-slate-600 mb-1">Correct answer</span>
+                            <select name="correct" defaultValue={q.correct} className={inputCls}>
+                              {["a", "b", "c", "d"].map((o) => <option key={o} value={o}>{o.toUpperCase()}</option>)}
+                            </select></label>
+                          <label className="block sm:col-span-2"><span className="block text-xs font-medium text-slate-600 mb-1">Solution / explanation</span>
+                            <textarea name="explanation" rows={3} defaultValue={q.explanation} className={inputCls + " resize-y"} /></label>
+                          <div className="sm:col-span-2 flex justify-end">
+                            <button className="rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-1.5">Save question</button>
+                          </div>
+                        </form>
+                      </details>
                     </span>
                     <form action={deleteQuestionAction} className="shrink-0">
                       <input type="hidden" name="questionId" value={q.id} />

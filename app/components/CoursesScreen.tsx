@@ -1,5 +1,6 @@
 "use client";
 
+import { RichText } from "./AiText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pushBack, goBack } from "../lib/back-stack";
 import type { BatchDetails } from "../lib/catalog/batches";
@@ -355,7 +356,7 @@ export default function CoursesScreen({ catalog, onEnroll, onEnrollBatch, onOpen
               </button>
               {showAbout && (
                 <div style={{ borderTop: "1px solid var(--line)", padding: 14, display: "flex", flexDirection: "column", gap: 12 }}>
-                  {c.overview && <p style={{ margin: 0, fontSize: 13, color: "var(--ink-soft)", lineHeight: 1.7 }}>{c.overview}</p>}
+                  {c.overview && <div style={{ margin: 0, fontSize: 13, color: "var(--ink-soft)", lineHeight: 1.7 }}><RichText text={c.overview} /></div>}
                   {c.features.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>{c.features.map((f, i) => <Tick key={i}>{f}</Tick>)}</div>}
                   {c.curriculum.map((m, i) => (
                     <div key={i} style={{ background: "var(--app-bg)", borderRadius: 12, padding: "10px 12px" }}>

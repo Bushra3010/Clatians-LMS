@@ -76,7 +76,8 @@ export async function editClassAction(formData: FormData) {
   const cls = await db
     .prepare("SELECT status, course_id, start_at FROM live_classes WHERE id = ?")
     .get(classId) as { status: string; course_id: string | null; start_at: string } | undefined;
-  if (!cls || cls.status !== "scheduled") return; // only upcoming classes can be rescheduled
+  // Teachers reschedule upcoming classes; admins can correct any class.
+  if (!cls || (user.role !== "admin" && cls.status !== "scheduled")) return;
 
   const title = String(formData.get("title") ?? "").trim();
   const subject = String(formData.get("subject") ?? "").trim();
@@ -90,6 +91,22 @@ export async function editClassAction(formData: FormData) {
   await db.prepare(
     "UPDATE live_classes SET title = ?, subject = ?, course_id = ?, start_at = ?, duration_min = ?, join_url = ? WHERE id = ?"
   ).run(title, subject, courseId, iso, duration, joinUrl, classId);
+
+  // Admin-only extras: who teaches it, its status, the recording and class notes.
+  if (user.role === "admin") {
+    const teacherId = String(formData.get("teacherId") ?? "");
+    if (teacherId && await db.prepare("SELECT 1 FROM users WHERE id = ? AND role IN ('teacher','admin')").get(teacherId)) {
+      await db.prepare("UPDATE live_classes SET teacher_id = ? WHERE id = ?").run(teacherId, classId);
+    }
+    const status = String(formData.get("status") ?? "");
+    if (STATUSES.includes(status)) await db.prepare("UPDATE live_classes SET status = ? WHERE id = ?").run(status, classId);
+  }
+  if (formData.has("recordingUrl")) {
+    await db.prepare("UPDATE live_classes SET recording_url = ? WHERE id = ?").run(String(formData.get("recordingUrl") ?? "").trim(), classId);
+  }
+  if (formData.has("notes")) {
+    await db.prepare("UPDATE live_classes SET notes = ? WHERE id = ?").run(String(formData.get("notes") ?? "").trim(), classId);
+  }
 
   // Tell the batch if the class moved.
   if (cls.course_id && iso !== cls.start_at) {

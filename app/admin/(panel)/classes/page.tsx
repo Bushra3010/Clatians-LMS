@@ -3,8 +3,10 @@ import {
   createClassAction,
   setClassStatusAction,
   deleteClassAction,
+  editClassAction,
 } from "@/app/lib/class-actions";
-import { fmtIST } from "@/app/lib/dates";
+import { fmtIST, toDatetimeLocalIST } from "@/app/lib/dates";
+import RichTextEditor from "@/app/components/manage/RichTextEditor";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +18,10 @@ type Row = {
   duration_min: number;
   status: string;
   join_url: string;
+  recording_url: string;
+  notes: string;
+  course_id: string | null;
+  teacher_id: string | null;
   course: string | null;
   teacher: string | null;
   attendees: number;
@@ -44,6 +50,7 @@ export default async function AdminClassesPage() {
   const rows = await db
     .prepare(
       `SELECT lc.id, lc.title, lc.subject, lc.start_at, lc.duration_min, lc.status, lc.join_url,
+              lc.recording_url, lc.notes, lc.course_id, lc.teacher_id,
               c.name AS course, u.name AS teacher,
               (SELECT COUNT(*) FROM class_attendance a WHERE a.class_id = lc.id) AS attendees
        FROM live_classes lc
@@ -57,7 +64,7 @@ export default async function AdminClassesPage() {
     .prepare("SELECT id, name FROM courses WHERE status='active' ORDER BY name")
     .all() as Course[];
   const teachers = await db
-    .prepare("SELECT id, name FROM users WHERE role='teacher' AND status='active' ORDER BY name")
+    .prepare("SELECT id, name FROM users WHERE role IN ('teacher','admin') AND status='active' ORDER BY role DESC, name")
     .all() as Teacher[];
 
   const liveCount = rows.filter((r) => r.status === "live").length;
@@ -127,7 +134,7 @@ export default async function AdminClassesPage() {
         {rows.length === 0 && <p className="text-sm text-slate-400">No classes scheduled yet.</p>}
         {rows.map((r) => (
           <div key={r.id} className="rounded-xl bg-white border border-slate-200 p-5 flex items-start justify-between gap-4">
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className={`rounded px-2 py-0.5 text-xs font-medium capitalize ${statusBadge[r.status]}`}>
                   {r.status === "live" ? "● live" : r.status}
@@ -138,7 +145,40 @@ export default async function AdminClassesPage() {
               <p className="text-xs text-slate-400 mt-1">
                 {fmt(r.start_at)} · {r.duration_min} min · {r.course ?? "No batch"} · {r.teacher ?? "Unassigned"}
               </p>
-              <p className="text-xs text-slate-500 mt-1">{r.attendees} attended</p>
+              <p className="text-xs text-slate-500 mt-1">{r.attendees} attended{r.recording_url ? " · recording added" : ""}</p>
+
+              <details className="mt-3">
+                <summary className="cursor-pointer text-xs font-semibold text-blue-600">Edit class</summary>
+                <form action={editClassAction} className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <input type="hidden" name="classId" value={r.id} />
+                  <Field label="Title" className="sm:col-span-2"><input name="title" required defaultValue={r.title} className={inputCls} /></Field>
+                  <Field label="Subject"><input name="subject" defaultValue={r.subject} className={inputCls} /></Field>
+                  <Field label="Batch">
+                    <select name="courseId" defaultValue={r.course_id ?? ""} className={inputCls}>
+                      <option value="">— No batch (free class) —</option>
+                      {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Faculty">
+                    <select name="teacherId" defaultValue={r.teacher_id ?? ""} className={inputCls}>
+                      {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Status">
+                    <select name="status" defaultValue={r.status} className={inputCls}>
+                      {["scheduled", "live", "ended", "cancelled"].map((x) => <option key={x} value={x}>{x}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Starts at"><input name="startAt" type="datetime-local" required defaultValue={toDatetimeLocalIST(r.start_at)} className={inputCls} /></Field>
+                  <Field label="Duration (min)"><input name="duration" type="number" min={15} step={5} defaultValue={r.duration_min} className={inputCls} /></Field>
+                  <Field label="YouTube / join link"><input name="joinUrl" type="url" defaultValue={r.join_url} className={inputCls} /></Field>
+                  <Field label="Recording link (after the class)" className="sm:col-span-2 lg:col-span-3"><input name="recordingUrl" type="url" defaultValue={r.recording_url ?? ""} className={inputCls} placeholder="https://…" /></Field>
+                  <Field label="Class notes (students see these)" className="sm:col-span-2 lg:col-span-3"><RichTextEditor name="notes" defaultValue={r.notes ?? ""} rows={5} /></Field>
+                  <div className="sm:col-span-2 lg:col-span-3 flex justify-end">
+                    <button className="rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-5 py-2">Save changes</button>
+                  </div>
+                </form>
+              </details>
             </div>
 
             <div className="shrink-0 flex flex-col gap-2">

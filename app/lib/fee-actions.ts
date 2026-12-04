@@ -82,3 +82,18 @@ export async function deleteInstallmentAction(formData: FormData) {
   await logAudit(admin, "Deleted installment", row.title);
   back();
 }
+
+/** Change a pending installment's title, amount or due date. */
+export async function editInstallmentAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  const title = String(formData.get("title") ?? "").trim() || "Fee installment";
+  const amount = Math.floor(Number(formData.get("amount") ?? 0));
+  const dueDate = String(formData.get("dueDate") ?? "");
+  if (!id || !(amount > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return;
+  const r = await db.prepare(
+    "UPDATE fee_installments SET title = ?, amount = ?, due_date = ?, last_reminded = '' WHERE id = ? AND status = 'pending'"
+  ).run(title, amount, dueDate, id);
+  if (r.changes) await logAudit(admin, "Edited installment", `${title} · ₹${amount} · due ${dueDate}`);
+  back();
+}

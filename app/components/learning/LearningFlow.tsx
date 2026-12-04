@@ -1,5 +1,6 @@
 "use client";
 
+import { RichText } from "../AiText";
 import { useEffect, useState } from "react";
 import type { CatalogItem, CatalogBatch } from "../CoursesScreen";
 import type { CourseSyllabus, LearningChapter, LearningTopic } from "../../lib/learning";
@@ -1027,7 +1028,7 @@ function SubjectView({ course: c, batch: b, subject, onBack, onNav, onStartTest 
           ) : extras.announcements.map((a) => (
             <div key={a.id} style={{ ...card, padding: "13px 14px" }}>
               <p style={{ margin: 0, fontSize: 14, fontWeight: 800, color: "var(--ink-primary)" }}>{a.title}</p>
-              {a.body && <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{a.body}</p>}
+              {a.body && <div style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.6 }}><RichText text={a.body} /></div>}
               <p style={{ margin: "6px 0 0", fontSize: 11, color: "var(--text-disabled)" }}>{fmtIST(a.createdAt, { day: "numeric", month: "short", year: "numeric" })}</p>
             </div>
           ))

@@ -1,4 +1,5 @@
 "use client";
+import { RichText } from "../AiText";
 import { useState } from "react";
 import type { Update } from "../../lib/resource-types";
 import { AppIcon, featureIconName, type IconName } from "../AppIcon";
@@ -46,7 +47,7 @@ export default function WhatsNewPage({ onBack, updates }: { onBack: () => void; 
               <span style={{ fontSize: 11, color: "var(--ink-mute)", flexShrink: 0 }}>{u.dateLabel}</span>
             </div>
             <p style={{ margin: "0 0 6px", fontSize: 14.5, fontWeight: 800, color: "var(--ink)", lineHeight: 1.35 }}>{u.title}</p>
-            <p style={{ margin: 0, fontSize: 12.5, color: "var(--ink-soft)", lineHeight: 1.5 }}>{u.desc}</p>
+            <div style={{ margin: 0, fontSize: 12.5, color: "var(--ink-soft)", lineHeight: 1.5 }}><RichText text={u.desc} /></div>
             {open === i && u.more && (
               <div style={{ background: "var(--app-bg)", border: "1px solid var(--line)", borderRadius: 12, padding: "10px 12px", marginTop: 10 }}>
                 <p style={{ margin: 0, fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.5 }}>{u.more}</p>

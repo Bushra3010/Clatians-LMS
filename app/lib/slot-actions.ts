@@ -21,13 +21,18 @@ export async function createSlotAction(formData: FormData) {
   const count = Math.min(8, Math.max(1, Math.round(Number(formData.get("count") ?? 1) || 1)));
   if (!startAt) return;
 
+  // An admin can publish slots for any teacher.
+  let teacherId = user.id;
+  const picked = String(formData.get("teacherId") ?? "");
+  if (user.role === "admin" && picked && await db.prepare("SELECT 1 FROM users WHERE id = ? AND role IN ('teacher','admin')").get(picked)) teacherId = picked;
+
   const base = new Date(datetimeLocalToUtcISO(startAt));
   const insert = await db.prepare(
     "INSERT INTO booking_slots (id, teacher_id, start_at, duration_min, status) VALUES (?, ?, ?, ?, 'open')"
   );
   for (let i = 0; i < count; i++) {
     const d = new Date(base.getTime() + i * duration * 60000);
-    await insert.run(newId(), user.id, d.toISOString(), duration);
+    await insert.run(newId(), teacherId, d.toISOString(), duration);
   }
 
   revalidatePath("/teacher/slots");
@@ -52,6 +57,31 @@ export async function cancelSlotAction(formData: FormData) {
     await notify(slot.booked_by, "doubt", "Your 1:1 slot was cancelled", `The mentorship slot on ${fmtWhen(slot.start_at)} was cancelled. Please book another.`);
   }
 
+  revalidatePath("/teacher/slots");
+  revalidatePath("/admin/slots");
+  revalidatePath("/");
+}
+
+/** Change a slot's time, length or teacher. A booked student is told about the change. */
+export async function editSlotAction(formData: FormData) {
+  const user = await requireRole(["teacher", "admin"]);
+  const slotId = String(formData.get("slotId") ?? "");
+  const startAt = String(formData.get("startAt") ?? "").trim();
+  const duration = Math.min(120, Math.max(10, Math.round(Number(formData.get("duration") ?? 30) || 30)));
+  const slot = (await db.prepare("SELECT teacher_id, booked_by, status FROM booking_slots WHERE id = ?").get(slotId)) as
+    { teacher_id: string; booked_by: string | null; status: string } | undefined;
+  if (!slot || slot.status === "cancelled" || !startAt) return;
+  if (user.role !== "admin" && slot.teacher_id !== user.id) return;
+
+  const iso = datetimeLocalToUtcISO(startAt);
+  await db.prepare("UPDATE booking_slots SET start_at = ?, duration_min = ? WHERE id = ?").run(iso, duration, slotId);
+  const picked = String(formData.get("teacherId") ?? "");
+  if (user.role === "admin" && picked && await db.prepare("SELECT 1 FROM users WHERE id = ? AND role IN ('teacher','admin')").get(picked)) {
+    await db.prepare("UPDATE booking_slots SET teacher_id = ? WHERE id = ?").run(picked, slotId);
+  }
+  if (slot.booked_by) {
+    await notify(slot.booked_by, "doubt", "Your 1:1 slot changed", `Your mentorship slot is now on ${fmtWhen(iso)} (${duration} min).`);
+  }
   revalidatePath("/teacher/slots");
   revalidatePath("/admin/slots");
   revalidatePath("/");

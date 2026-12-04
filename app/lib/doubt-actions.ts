@@ -103,3 +103,12 @@ export async function postDoubtMessageAction(doubtId: string, body: string): Pro
   revalidatePath("/admin/doubts");
   return { ok: true };
 }
+
+/** Admin deletes a doubt (spam or duplicate) with its replies. */
+export async function deleteDoubtAction(formData: FormData) {
+  await requireRole(["admin"]);
+  const id = String(formData.get("doubtId") ?? "");
+  await db.prepare("DELETE FROM doubts WHERE id = ?").run(id);
+  revalidatePath("/admin/doubts");
+  revalidatePath("/teacher/doubts");
+}

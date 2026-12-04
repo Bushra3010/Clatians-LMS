@@ -1,19 +1,20 @@
 import { db } from "@/app/lib/db";
 import { fmtIST } from "@/app/lib/dates";
+import { deleteClassReviewAction } from "@/app/lib/review-actions";
 
 /**
  * Class reviews for the staff panels. `teacherId` scopes it to one teacher's
  * classes (teacher panel, where students stay anonymous); null shows every
  * teacher with names (admin panel).
  */
-type Row = { class_id: string; title: string; start_at: string; teacher: string | null; batch: string | null; rating: number; comment: string; created_at: string; student: string };
+type Row = { class_id: string; user_id: string; title: string; start_at: string; teacher: string | null; batch: string | null; rating: number; comment: string; created_at: string; student: string };
 
 const stars = (n: number) => "★".repeat(Math.round(n)) + "☆".repeat(5 - Math.round(n));
 const fmt = (iso: string) => fmtIST(iso, { day: "numeric", month: "short", year: "numeric" });
 
 export default async function ClassReviews({ teacherId }: { teacherId: string | null }) {
   const rows = await db.prepare(
-    `SELECT r.class_id, lc.title, lc.start_at, t.name AS teacher, c.name AS batch, r.rating, r.comment, r.created_at, s.name AS student
+    `SELECT r.class_id, r.user_id, lc.title, lc.start_at, t.name AS teacher, c.name AS batch, r.rating, r.comment, r.created_at, s.name AS student
      FROM class_reviews r
      JOIN live_classes lc ON lc.id = r.class_id
      LEFT JOIN users t ON t.id = lc.teacher_id
@@ -114,7 +115,16 @@ export default async function ClassReviews({ teacherId }: { teacherId: string | 
                   <span>{fmt(r.created_at)}</span>
                 </div>
                 <p className="mt-1 text-sm text-slate-800">{r.comment}</p>
-                <p className="mt-0.5 text-xs text-slate-400">{teacherId ? "A student" : r.student}</p>
+                <div className="mt-0.5 flex items-center justify-between gap-3">
+                  <p className="text-xs text-slate-400">{teacherId ? "A student" : r.student}</p>
+                  {!teacherId && (
+                    <form action={deleteClassReviewAction}>
+                      <input type="hidden" name="classId" value={r.class_id} />
+                      <input type="hidden" name="userId" value={r.user_id} />
+                      <button className="text-xs text-red-600 hover:underline">Delete</button>
+                    </form>
+                  )}
+                </div>
               </li>
             ))}
           </ul>

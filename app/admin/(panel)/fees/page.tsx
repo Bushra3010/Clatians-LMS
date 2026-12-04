@@ -1,7 +1,7 @@
 import { db } from "@/app/lib/db";
 import { requireAdmin } from "@/app/lib/auth";
 import { fineRule, computeDue, todayIST } from "@/app/lib/fees";
-import { saveFineRuleAction, addInstallmentsAction, markInstallmentPaidAction, deleteInstallmentAction } from "@/app/lib/fee-actions";
+import { saveFineRuleAction, addInstallmentsAction, markInstallmentPaidAction, deleteInstallmentAction, editInstallmentAction } from "@/app/lib/fee-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -140,6 +140,16 @@ export default async function AdminFeesPage({ searchParams }: { searchParams: Pr
                               {r.due.fine > 0 && <label className="text-xs text-slate-600 flex items-center gap-1"><input type="checkbox" name="waiveFine" value="1" />waive fine</label>}
                               <button className="rounded-md bg-green-600 hover:bg-green-700 text-white text-xs font-semibold px-2.5 py-1">Mark paid</button>
                             </form>
+                            <details className="text-right">
+                              <summary className="cursor-pointer text-xs font-semibold text-blue-600">Edit</summary>
+                              <form action={editInstallmentAction} className="mt-2 flex flex-wrap items-end justify-end gap-1.5">
+                                <input type="hidden" name="id" value={r.id} />
+                                <input name="title" defaultValue={r.title} className="rounded-md border border-slate-300 text-xs px-2 py-1 w-36" aria-label="Title" />
+                                <input name="amount" type="number" min={1} defaultValue={r.amount} className="rounded-md border border-slate-300 text-xs px-2 py-1 w-24" aria-label="Amount" />
+                                <input name="dueDate" type="date" defaultValue={r.due_date} className="rounded-md border border-slate-300 text-xs px-2 py-1" aria-label="Due date" />
+                                <button className="rounded-md bg-blue-600 text-white text-xs font-semibold px-2.5 py-1">Save</button>
+                              </form>
+                            </details>
                             <form action={deleteInstallmentAction}>
                               <input type="hidden" name="id" value={r.id} />
                               <button className="text-xs text-red-600 hover:underline">Delete</button>

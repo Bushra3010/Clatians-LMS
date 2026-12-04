@@ -102,6 +102,7 @@ export type FacultyRow = {
   achievements: string[];
   courses: string[];
   expertise: { area: string; level: number }[];
+  sort_order?: number;
 };
 
 // ── SUBJECTS ────────────────────────────────────────────────────

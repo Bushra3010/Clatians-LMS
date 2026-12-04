@@ -1,5 +1,6 @@
 "use client";
 
+import { RichText } from "../AiText";
 import { useState } from "react";
 import { youtubeId } from "./ClassWatchPage";
 import PdfViewer from "../PdfViewer";
@@ -20,6 +21,8 @@ export type ContentItem = {
   topic?: string;
   /** True when it belongs to no batch, so every student can open it. */
   free?: boolean;
+  /** Written notes shown with a video / PDF / link (formatted text). */
+  description?: string;
 };
 
 const meta: Record<string, { label: string; icon: IconName; tone: Tone; action: string }> = {
@@ -108,13 +111,21 @@ function ContentViewer({
           // Plain-text reader
           <div style={{ ...card, padding: "18px 18px 20px" }}>
             {body ? (
-              <p style={{ margin: 0, fontSize: 14.5, color: "var(--text-secondary)", lineHeight: 1.7, whiteSpace: "pre-wrap" }}>{body}</p>
+              <div style={{ fontSize: 14.5, color: "var(--text-secondary)", lineHeight: 1.7 }}><RichText text={body} /></div>
             ) : (
               <p style={{ margin: 0, fontSize: 13, color: "var(--ink-mute)" }}>No content was added for this item yet.</p>
             )}
           </div>
         )}
       </div>
+
+      {item.description?.trim() && url && (
+        <div style={{ padding: "12px 16px 0" }}>
+          <div style={{ ...card, padding: "16px 18px", fontSize: 14, color: "var(--text-secondary)", lineHeight: 1.7 }}>
+            <RichText text={item.description} />
+          </div>
+        </div>
+      )}
 
       {/* Mark done */}
       <div style={{ padding: "16px 16px 0" }}>

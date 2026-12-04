@@ -1,5 +1,6 @@
 "use client";
 
+import { RichText } from "../AiText";
 import { parseServerDate } from "../../lib/dates";
 import type { IconName } from "../AppIcon";
 import { ScreenHeader, IconTile, EmptyState, card, page, body, type Tone } from "../ui/kit";
@@ -49,7 +50,7 @@ export default function NotificationsPage({ onBack, items }: { onBack: () => voi
                 {!n.read && <span style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--red)", flexShrink: 0 }} />}
                 <p style={{ margin: 0, fontSize: 13.5, fontWeight: 800, color: "var(--ink)" }}>{n.title}</p>
               </div>
-              {n.body && <p style={{ margin: "3px 0 0", fontSize: 12.5, color: "var(--ink-soft)", lineHeight: 1.5 }}>{n.body}</p>}
+              {n.body && <div style={{ margin: "3px 0 0", fontSize: 12.5, color: "var(--ink-soft)", lineHeight: 1.5 }}><RichText text={n.body} /></div>}
               <p style={{ margin: "5px 0 0", fontSize: 10.5, color: "var(--ink-mute)" }}>{ago(n.createdAt)}</p>
             </div>
           </div>

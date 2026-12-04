@@ -52,7 +52,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     ] },
     { title: "Free Resources", items: [
       { href: "/admin/resources", label: "Content Library", icon: "gift" },
-      { href: "/admin/content", label: "Content Approval", icon: "check", badge: pending },
+      { href: "/admin/content", label: "Videos, Notes & Practice", icon: "video", badge: pending },
     ] },
     { title: "Doubts & Updates", items: [
       { href: "/admin/doubts", label: "Doubts", icon: "chat", badge: doubts },

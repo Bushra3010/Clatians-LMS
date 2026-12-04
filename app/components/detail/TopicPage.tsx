@@ -5,6 +5,7 @@ import type { TopicDetail } from "../../lib/topic-actions";
 import type { LiveClassItem } from "./LiveClassesPage";
 import { youtubeId } from "./ClassWatchPage";
 import PdfViewer, { isPdfUrl } from "../PdfViewer";
+import { RichText } from "../AiText";
 import { TopicState } from "../learning/LearningFlow";
 import { fmtIST, parseServerDate } from "../../lib/dates";
 import { AppIcon, type IconName } from "../AppIcon";
@@ -622,6 +623,11 @@ export default function TopicPage({ topic, onBack, onStartTest, onAskDoubt, onTo
         {/* ── 9 · NOTES ── */}
         {tab === "notes" && (
           <>
+            {topic.notes.trim() && (
+              <div style={{ ...card, padding: "14px 16px", marginBottom: 12, fontSize: 13.5, color: "var(--ink-primary)", lineHeight: 1.65 }}>
+                <RichText text={topic.notes} />
+              </div>
+            )}
             <p style={{ ...sectionTitle, marginTop: 0 }}>{topic.notesDownload ? "Download Notes" : "Notes"}</p>
             {topic.notesUrl && isLink(topic.notesUrl) ? (
               <>

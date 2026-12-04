@@ -1,3 +1,4 @@
+import RichTextEditor from "@/app/components/manage/RichTextEditor";
 import { db } from "@/app/lib/db";
 import Link from "next/link";
 import {
@@ -22,6 +23,13 @@ type Course = {
   category: string;
   icon: string;
   duration: string;
+  tagline: string;
+  overview: string;
+  batch_size: string;
+  mode: string;
+  fee_text: string;
+  emi: string;
+  features: string;
   students: number;
   batches: number;
   lessons: number;
@@ -33,6 +41,7 @@ export default async function CoursesPage() {
   const courses = await db
     .prepare(
       `SELECT c.id, c.slug, c.name, c.description, c.status, c.price, c.category, c.icon, c.duration,
+              c.tagline, c.overview, c.batch_size, c.mode, c.fee_text, c.emi, c.features,
               (SELECT COUNT(*) FROM enrollments e WHERE e.course_id = c.id) AS students,
               (SELECT COUNT(*) FROM batches b WHERE b.course_id = c.id) AS batches,
               (SELECT COUNT(*) FROM lessons l
@@ -202,23 +211,23 @@ export default async function CoursesPage() {
             {/* Edit */}
             <details className="mt-4 border-t border-slate-100 pt-3">
               <summary className="text-xs font-medium text-gold-700 cursor-pointer">Edit details</summary>
-              <form action={editCourseAction} className="mt-3 grid grid-cols-1 sm:grid-cols-[2fr_3fr_1fr_auto] gap-3 items-end">
+              <form action={editCourseAction} className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <input type="hidden" name="courseId" value={c.id} />
-                <label className="block">
-                  <span className="block text-xs font-medium text-slate-600 mb-1">Name</span>
-                  <input name="name" required defaultValue={c.name} className={inputCls} />
-                </label>
-                <label className="block">
-                  <span className="block text-xs font-medium text-slate-600 mb-1">Description</span>
-                  <input name="description" defaultValue={c.description} className={inputCls} placeholder="Short description" />
-                </label>
-                <label className="block">
-                  <span className="block text-xs font-medium text-slate-600 mb-1">Price (₹, 0 = free)</span>
-                  <input name="price" type="number" min={0} step={1} defaultValue={c.price} className={inputCls} />
-                </label>
-                <button className="rounded-lg bg-gold-600 hover:bg-gold-700 text-white text-sm font-medium py-2 px-4 h-[38px]">
-                  Save
-                </button>
+                <EL label="Name"><input name="name" required defaultValue={c.name} className={inputCls} /></EL>
+                <EL label="Price (₹, 0 = free)"><input name="price" type="number" min={0} step={1} defaultValue={c.price} className={inputCls} /></EL>
+                <EL label="Fee text (shown on the card)"><input name="feeText" defaultValue={c.fee_text ?? ""} className={inputCls} placeholder="₹18,999 + GST" /></EL>
+                <EL label="Short description" span><input name="description" defaultValue={c.description} className={inputCls} /></EL>
+                <EL label="EMI text"><input name="emi" defaultValue={c.emi ?? ""} className={inputCls} placeholder="₹1,999/month" /></EL>
+                <EL label="Tagline" span><input name="tagline" defaultValue={c.tagline ?? ""} className={inputCls} /></EL>
+                <EL label="Duration"><input name="duration" defaultValue={c.duration ?? ""} className={inputCls} placeholder="12 months" /></EL>
+                <EL label="Batch size"><input name="batchSize" defaultValue={c.batch_size ?? ""} className={inputCls} placeholder="30 students" /></EL>
+                <EL label="Mode"><input name="mode" defaultValue={c.mode ?? ""} className={inputCls} placeholder="Live online" /></EL>
+                <div className="hidden sm:block" />
+                <EL label="Features (one per line)" full><textarea name="features" rows={4} defaultValue={jsonLines(c.features)} className={inputCls} /></EL>
+                <EL label="Overview (students see this on the course page)" full><RichTextEditor name="overview" defaultValue={c.overview ?? ""} rows={6} /></EL>
+                <div className="sm:col-span-3 flex justify-end">
+                  <button className="rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-2 px-5">Save changes</button>
+                </div>
               </form>
             </details>
 
@@ -253,3 +262,16 @@ export default async function CoursesPage() {
 
 const inputCls =
   "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-gold-500 focus:ring-1 focus:ring-gold-500 outline-none";
+
+function EL({ label, span, full, children }: { label: string; span?: boolean; full?: boolean; children: React.ReactNode }) {
+  return (
+    <label className={`block ${full ? "sm:col-span-3" : span ? "sm:col-span-2" : ""}`}>
+      <span className="block text-xs font-medium text-slate-600 mb-1">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function jsonLines(raw: string): string {
+  try { const v = JSON.parse(raw || "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string").join("\n") : ""; } catch { return ""; }
+}

@@ -206,6 +206,15 @@ export async function editCourseAction(formData: FormData) {
     "UPDATE courses SET name = ?, description = ?, price = ? WHERE id = ?"
   ).run(name, description, price, courseId);
 
+  // What the student app shows on the course page (each saved only when the form sends it).
+  for (const [field, col] of [["tagline", "tagline"], ["overview", "overview"], ["duration", "duration"], ["batchSize", "batch_size"], ["mode", "mode"], ["feeText", "fee_text"], ["emi", "emi"]] as const) {
+    if (formData.has(field)) await db.prepare(`UPDATE courses SET ${col} = ? WHERE id = ?`).run(String(formData.get(field) ?? "").trim(), courseId);
+  }
+  if (formData.has("features")) {
+    const list = String(formData.get("features") ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+    await db.prepare("UPDATE courses SET features = ? WHERE id = ?").run(JSON.stringify(list), courseId);
+  }
+
   await logAudit(admin, "Edited course", `${name}${price ? ` · ₹${price}` : " · free"}`);
   revalidatePath("/admin/courses");
   revalidatePath("/admin");
@@ -293,6 +302,23 @@ export async function recordPaymentAction(formData: FormData) {
 
   await notify(userId, "payment", "Payment recorded", `Invoice ${invoiceNo} · ₹${amount.toLocaleString("en-IN")} (${method}) recorded by the office.`);
   await logAudit(admin, "Recorded payment", `${invoiceNo} · ₹${amount} · ${method}`);
+  revalidatePath("/admin/payments");
+  revalidatePath("/admin");
+  revalidatePath("/");
+}
+
+/** Correct a payment record: amount, method, or mark it refunded / void (record only). */
+export async function editPaymentAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("paymentId") ?? "");
+  const amount = Math.max(0, Math.round(Number(formData.get("amount") ?? 0) || 0));
+  const method = String(formData.get("method") ?? "").trim() || "cash";
+  const status = String(formData.get("status") ?? "paid");
+  if (!id || !["paid", "refunded", "void"].includes(status)) return;
+  const row = await db.prepare("SELECT invoice_no FROM payments WHERE id = ?").get(id) as { invoice_no: string } | undefined;
+  if (!row) return;
+  await db.prepare("UPDATE payments SET amount = ?, method = ?, status = ? WHERE id = ?").run(amount, method, status, id);
+  await logAudit(admin, "Edited payment", `${row.invoice_no} · ₹${amount} · ${method} · ${status}`);
   revalidatePath("/admin/payments");
   revalidatePath("/admin");
   revalidatePath("/");
@@ -467,7 +493,24 @@ export async function editBatchAction(formData: FormData) {
     batchId,
   );
 
+  // Extra fields from the full edit form (left alone when the form doesn't send them).
+  const opt = (k: string) => (formData.has(k) ? String(formData.get(k) ?? "").trim() : null);
+  const courseId = opt("courseId");
+  if (courseId && await db.prepare("SELECT 1 FROM courses WHERE id = ?").get(courseId)) {
+    await db.prepare("UPDATE batches SET course_id = ? WHERE id = ?").run(courseId, batchId);
+  }
+  for (const [field, col] of [["category", "category"], ["exam", "exam"], ["batchCode", "batch_code"]] as const) {
+    const v = opt(field);
+    if (v !== null) await db.prepare(`UPDATE batches SET ${col} = ? WHERE id = ?`).run(v, batchId);
+  }
+  const hl = opt("highlights");
+  if (hl !== null) {
+    const list = hl.split("\n").map((l) => l.trim()).filter(Boolean);
+    await db.prepare("UPDATE batches SET highlights = ? WHERE id = ?").run(JSON.stringify(list), batchId);
+  }
+
   await logAudit(admin, "Edited batch", name);
+  revalidatePath(`/admin/batches/${batchId}`);
   revalidatePath("/admin/batches");
   revalidatePath("/");
 }
@@ -534,6 +577,25 @@ export async function deleteSubjectAction(formData: FormData) {
   revalidatePath("/admin/subjects");
 }
 
+/** Edit a subject's name, description, icon, colour and order. */
+export async function editSubjectAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("subjectId") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  if (!id || !name) return;
+  await db.prepare("UPDATE subjects SET name = ?, description = ?, icon = ?, color = ?, sort_order = ? WHERE id = ?").run(
+    name,
+    String(formData.get("description") ?? "").trim(),
+    String(formData.get("icon") ?? "").trim() || "📖",
+    String(formData.get("color") ?? "").trim() || "var(--blue-dark)",
+    Math.round(Number(formData.get("sortOrder") ?? 0) || 0),
+    id,
+  );
+  await logAudit(admin, "Edited subject", name);
+  revalidatePath("/admin/subjects");
+  revalidatePath("/");
+}
+
 // ── Faculty ─────────────────────────────────────────────────
 
 export async function createFacultyAction(formData: FormData) {
@@ -560,6 +622,24 @@ export async function createFacultyAction(formData: FormData) {
 
   await logAudit(admin, "Added faculty", name);
   revalidatePath("/admin/faculty");
+}
+
+/** Edit a faculty profile shown on the website and in the app. */
+export async function editFacultyAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("facultyId") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  if (!id || !name) return;
+  const f = (k: string) => String(formData.get(k) ?? "").trim();
+  const tags = f("tags").split(",").map((t) => t.trim()).filter(Boolean);
+  await db.prepare(
+    `UPDATE faculty SET name = ?, designation = ?, subject = ?, specialization = ?, experience = ?,
+       students_count = ?, avatar = ?, photo = ?, bio = ?, tags = ?, sort_order = ? WHERE id = ?`
+  ).run(name, f("designation"), f("subject"), f("specialization"), f("experience"), f("studentsCount"),
+    f("avatar"), f("photo"), f("bio"), JSON.stringify(tags), Math.round(Number(formData.get("sortOrder") ?? 0) || 0), id);
+  await logAudit(admin, "Edited faculty", name);
+  revalidatePath("/admin/faculty");
+  revalidatePath("/");
 }
 
 export async function deleteFacultyAction(formData: FormData) {

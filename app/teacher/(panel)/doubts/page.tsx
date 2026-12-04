@@ -2,6 +2,7 @@ import { db } from "@/app/lib/db";
 import { requireRole } from "@/app/lib/auth";
 import DoubtAnswerForm from "./DoubtAnswerForm";
 import DoubtReplyForm from "./DoubtReplyForm";
+import { deleteDoubtAction } from "@/app/lib/doubt-actions";
 import { fmtIST } from "@/app/lib/dates";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +25,7 @@ function fmt(iso: string) {
 }
 
 export default async function TeacherDoubtsPage() {
-  await requireRole(["teacher", "admin"]);
+  const user = await requireRole(["teacher", "admin"]);
 
   const rows = await db
     .prepare(
@@ -90,9 +91,17 @@ export default async function TeacherDoubtsPage() {
                   <span className="text-xs font-medium text-gold-700">Open attachment</span>
                 </a>
               )}
-              <p className="text-xs text-slate-400 mt-2">
-                {r.student ?? "Student"}{r.course ? ` · ${r.course}` : ""} · {fmt(r.created_at)}
-              </p>
+              <div className="mt-2 flex items-center justify-between gap-3">
+                <p className="text-xs text-slate-400">
+                  {r.student ?? "Student"}{r.course ? ` · ${r.course}` : ""} · {fmt(r.created_at)}
+                </p>
+                {user.role === "admin" && (
+                  <form action={deleteDoubtAction}>
+                    <input type="hidden" name="doubtId" value={r.id} />
+                    <button className="text-xs text-red-600 hover:underline">Delete</button>
+                  </form>
+                )}
+              </div>
 
               {hasFirstAnswer && (
                 <div className="mt-3 border-t border-slate-100 pt-3 space-y-2">

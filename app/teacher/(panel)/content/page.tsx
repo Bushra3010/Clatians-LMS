@@ -1,10 +1,9 @@
-import FileUploadField from "@/app/components/FileUploadField";
+import ContentForm from "@/app/components/manage/ContentForm";
 import { db } from "@/app/lib/db";
 import { requireRole } from "@/app/lib/auth";
-import { createContentAction, deleteContentAction } from "../../actions";
+import { deleteContentAction } from "../../actions";
 import CurrentAffairsGenerator from "./CurrentAffairsGenerator";
 import { aiConfigured } from "@/app/lib/ai";
-import { CLAT_SUBJECTS } from "@/app/lib/subjects";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60; // AI digest generation can take longer than 10s
@@ -14,6 +13,10 @@ type Row = {
   title: string;
   type: string;
   body: string;
+  description: string;
+  subject: string;
+  topic: string;
+  course_id: string | null;
   status: string;
   course: string | null;
   created_at: string;
@@ -38,7 +41,7 @@ export default async function TeacherContentPage() {
 
   const rows = await db
     .prepare(
-      `SELECT ct.id, ct.title, ct.type, ct.body, ct.status, ct.created_at, c.name AS course
+      `SELECT ct.id, ct.title, ct.type, ct.body, ct.description, ct.subject, ct.topic, ct.course_id, ct.status, ct.created_at, c.name AS course
        FROM content ct LEFT JOIN courses c ON c.id = ct.course_id
        WHERE ct.author_id = ?
        ORDER BY CASE ct.status WHEN 'pending' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END, ct.created_at DESC`
@@ -63,80 +66,7 @@ export default async function TeacherContentPage() {
       {/* Create content */}
       <section className="rounded-xl bg-white border border-slate-200 p-6 mb-6">
         <h2 className="text-sm font-semibold text-slate-900 mb-4">Submit new content</h2>
-        <form action={createContentAction} className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <label className="block sm:col-span-1">
-              <span className="block text-xs font-medium text-slate-600 mb-1">Type</span>
-              <select name="type" className={inputCls} defaultValue="video">
-                <option value="video">Video lecture</option>
-                <option value="notes">Study notes</option>
-                <option value="practice">Practice questions</option>
-                <option value="current-affairs">Current affairs</option>
-              </select>
-            </label>
-            <label className="block sm:col-span-2">
-              <span className="block text-xs font-medium text-slate-600 mb-1">Title</span>
-              <input name="title" required className={inputCls} placeholder="e.g. Legal Reasoning: Torts Basics" />
-            </label>
-          </div>
-
-          <label className="block">
-            <span className="block text-xs font-medium text-slate-600 mb-1">Subject</span>
-            <select name="subject" className={inputCls} defaultValue="">
-              <option value="">— Pick a CLAT section —</option>
-              {CLAT_SUBJECTS.map((s) => (
-                <option key={s.slug} value={s.name}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-            <span className="block text-[11px] text-slate-400 mt-1">
-              Students browse Free Resources by subject, so pick the section this belongs to.
-            </span>
-          </label>
-
-          <label className="block">
-            <span className="block text-xs font-medium text-slate-600 mb-1">Topic</span>
-            <input name="topic" className={inputCls} placeholder="e.g. Law of Torts" maxLength={120} />
-            <span className="block text-[11px] text-slate-400 mt-1">
-              Inside a subject, Free Resources lists material topic-wise. Use the same topic name for related items.
-            </span>
-          </label>
-
-          <label className="block">
-            <span className="block text-xs font-medium text-slate-600 mb-1">Course (optional)</span>
-            <select name="courseId" className={inputCls} defaultValue="">
-              <option value="">— No specific course (free for everyone) —</option>
-              {courses.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div>
-            <span className="block text-xs font-medium text-slate-600 mb-1">Upload file (PDF / video) — optional</span>
-            <FileUploadField
-              accept=".pdf,.doc,.docx,.ppt,.pptx,video/*,image/*"
-              hint="Uploaded here, or paste a link below (e.g. a YouTube URL for video). Max 50 MB."
-            />
-          </div>
-
-          <label className="block">
-            <span className="block text-xs font-medium text-slate-600 mb-1">Link or description</span>
-            <textarea
-              name="body"
-              rows={3}
-              className={inputCls + " resize-y"}
-              placeholder="Paste a link (YouTube, PDF URL) or a short description. A file upload above takes priority."
-            />
-          </label>
-
-          <button className="rounded-lg bg-gold-600 hover:bg-gold-700 text-white text-sm font-medium py-2 px-5">
-            Submit for approval
-          </button>
-        </form>
+        <ContentForm courses={courses} isAdmin={false} />
       </section>
 
       {/* AI current-affairs digest generator */}
@@ -152,7 +82,7 @@ export default async function TeacherContentPage() {
             key={r.id}
             className="rounded-xl bg-white border border-slate-200 p-5 flex items-start justify-between gap-4"
           >
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs text-slate-500">{typeLabel[r.type] ?? r.type}</span>
                 <span className={`rounded px-2 py-0.5 text-xs font-medium ${statusBadge[r.status]}`}>
@@ -161,7 +91,11 @@ export default async function TeacherContentPage() {
               </div>
               <h3 className="text-sm font-semibold text-slate-900 mt-1">{r.title}</h3>
               {r.body && <p className="text-sm text-slate-500 mt-0.5 line-clamp-2">{r.body}</p>}
-              <p className="text-xs text-slate-400 mt-2">{r.course ?? "No course"}</p>
+              <p className="text-xs text-slate-400 mt-2">{r.course ?? "Free for everyone"}</p>
+              <details className="mt-3">
+                <summary className="cursor-pointer text-xs font-semibold text-blue-600">Edit{r.status === "approved" ? " (goes back for approval)" : ""}</summary>
+                <div className="mt-3"><ContentForm item={r} courses={courses} isAdmin={false} /></div>
+              </details>
             </div>
 
             <form action={deleteContentAction} className="shrink-0">
@@ -177,5 +111,3 @@ export default async function TeacherContentPage() {
   );
 }
 
-const inputCls =
-  "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-gold-500 focus:ring-1 focus:ring-gold-500 outline-none";

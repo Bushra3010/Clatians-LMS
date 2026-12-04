@@ -1,5 +1,6 @@
 "use client";
 
+import { RichText } from "../AiText";
 import { useEffect, useRef, useState } from "react";
 import { youtubeId } from "../../lib/youtube";
 import { getMyClassChatAction, sendClassQuestionAction, type ClassChatMessage } from "../../lib/class-chat-actions";
@@ -243,7 +244,7 @@ export default function ClassWatchPage({
         {target.notes && (
           <div style={{ marginTop: 14, background: "white", borderRadius: 16, padding: "14px 16px", boxShadow: "0 2px 10px rgba(0,0,0,0.05)" }}>
             <p style={{ margin: "0 0 4px", display: "flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700, color: "var(--blue)" }}><AppIcon name="file" size={13} />Class notes</p>
-            <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6 }}>{target.notes}</p>
+            <div style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6 }}><RichText text={target.notes} /></div>
           </div>
         )}
       </div>

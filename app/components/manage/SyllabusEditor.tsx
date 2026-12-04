@@ -1,5 +1,6 @@
 import Link from "next/link";
 import FileUploadField from "@/app/components/FileUploadField";
+import RichTextEditor from "@/app/components/manage/RichTextEditor";
 import { db } from "@/app/lib/db";
 import {
   createModuleAction,
@@ -69,7 +70,7 @@ function TopicFields({ topic, tests }: { topic?: Topic; tests: TestOpt[] }) {
       </div>
       <label className="block sm:col-span-2">
         <span className="block text-xs font-medium text-slate-600 mb-1">Notes (shown in the app)</span>
-        <textarea name="body" rows={4} defaultValue={topic?.body} className={inputCls} placeholder="Key points, definitions, examples…" />
+        <RichTextEditor name="body" rows={6} defaultValue={topic?.body ?? ""} placeholder="Key points, definitions, examples…" />
       </label>
       <label className="block">
         <span className="block text-xs font-medium text-slate-600 mb-1">Add a topic test (a topic can have several)</span>

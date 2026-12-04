@@ -1,5 +1,5 @@
 import { db } from "@/app/lib/db";
-import { recordPaymentAction } from "../../actions";
+import { recordPaymentAction, editPaymentAction } from "../../actions";
 import { fmtIST } from "@/app/lib/dates";
 import ExportCsvButton from "@/app/components/ExportCsvButton";
 
@@ -27,6 +27,8 @@ const statusBadge: Record<string, string> = {
   paid: "bg-green-50 text-green-700",
   pending: "bg-amber-50 text-amber-700",
   failed: "bg-red-50 text-red-600",
+  refunded: "bg-violet-50 text-violet-700",
+  void: "bg-slate-100 text-slate-500",
 };
 
 function fmt(iso: string) {
@@ -175,11 +177,12 @@ export default async function AdminPaymentsPage() {
                 <th className="text-right font-medium px-5 py-3">Amount</th>
                 <th className="text-left font-medium px-5 py-3">Status</th>
                 <th className="text-left font-medium px-5 py-3">Date</th>
+                <th className="text-right font-medium px-5 py-3">Edit</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {rows.length === 0 && (
-                <tr><td colSpan={6} className="px-5 py-6 text-center text-slate-400">No payments yet.</td></tr>
+                <tr><td colSpan={7} className="px-5 py-6 text-center text-slate-400">No payments yet.</td></tr>
               )}
               {rows.map((r) => (
                 <tr key={r.id} className="hover:bg-slate-50">
@@ -191,6 +194,22 @@ export default async function AdminPaymentsPage() {
                     <span className={`rounded px-2 py-0.5 text-xs font-medium capitalize ${statusBadge[r.status]}`}>{r.status}</span>
                   </td>
                   <td className="px-5 py-3 text-slate-500">{fmt(r.created_at)}</td>
+                  <td className="px-5 py-3 text-right">
+                    <details className="inline-block text-left">
+                      <summary className="cursor-pointer text-xs font-semibold text-blue-600">Edit</summary>
+                      <form action={editPaymentAction} className="mt-2 flex flex-wrap items-end justify-end gap-2">
+                        <input type="hidden" name="paymentId" value={r.id} />
+                        <input name="amount" type="number" min={0} defaultValue={r.amount} className={inputCls + " !w-28"} aria-label="Amount" />
+                        <select name="method" defaultValue={r.method} className={inputCls + " !w-28"} aria-label="Method">
+                          {[...new Set([r.method, "cash", "upi", "bank", "card", "cheque", "razorpay"])].filter(Boolean).map((m) => <option key={m} value={m}>{m}</option>)}
+                        </select>
+                        <select name="status" defaultValue={r.status} className={inputCls + " !w-28"} aria-label="Status">
+                          <option value="paid">paid</option><option value="refunded">refunded</option><option value="void">void</option>
+                        </select>
+                        <button className="rounded-md bg-blue-600 text-white text-xs font-semibold px-3 py-2">Save</button>
+                      </form>
+                    </details>
+                  </td>
                 </tr>
               ))}
             </tbody>

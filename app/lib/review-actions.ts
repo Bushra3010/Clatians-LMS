@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "./db";
 import { requireRole } from "./auth";
 import { notify } from "./notify";
+import { logAudit } from "./audit";
 
 /**
  * A student rates a class (1–5 stars, optional comment) once it has ended.
@@ -40,4 +41,15 @@ export async function submitClassReviewAction(classId: string, rating: number, c
   }
   revalidatePath("/");
   return { ok: true };
+}
+
+/** Admin removes a review (e.g. abusive or posted by mistake). */
+export async function deleteClassReviewAction(formData: FormData) {
+  const admin = await requireRole(["admin"]);
+  const classId = String(formData.get("classId") ?? "");
+  const userId = String(formData.get("userId") ?? "");
+  await db.prepare("DELETE FROM class_reviews WHERE class_id = ? AND user_id = ?").run(classId, userId);
+  await logAudit(admin, "Deleted class review", classId);
+  revalidatePath("/admin/reviews");
+  revalidatePath("/teacher/reviews");
 }

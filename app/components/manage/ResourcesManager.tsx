@@ -1,5 +1,6 @@
 import Link from "next/link";
 import FileUploadField from "@/app/components/FileUploadField";
+import RichTextEditor from "@/app/components/manage/RichTextEditor";
 import { db } from "@/app/lib/db";
 import { createResourceAction, updateResourceAction, setResourceStatusAction, deleteResourceAction } from "@/app/lib/resource-actions";
 
@@ -93,7 +94,7 @@ export default async function ResourcesManager({ type, basePath, editId }: { typ
               <label className="block"><span className={lbl}>Date label</span><input name="dateLabel" defaultValue={D(ed.dateLabel)} className={input} placeholder="This week" /></label>
               <label className="block"><span className={lbl}>Icon</span><input name="icon" defaultValue={D(ed.icon, "✨")} className={input} /></label>
             </div>
-            <label className="block"><span className={lbl}>Description</span><input name="body" defaultValue={D(editing?.body)} className={input} placeholder="Short description" /></label>
+            <div><span className={lbl}>Description</span><RichTextEditor name="body" defaultValue={D(editing?.body)} rows={4} placeholder="What's new and how it helps" /></div>
             <label className="block"><span className={lbl}>“Learn more” detail</span><input name="more" defaultValue={D(ed.more)} className={input} placeholder="How to access this" /></label>
             <label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" name="hot" defaultChecked={editing ? !!ed.hot : false} /> Mark as 🔥 Hot</label>
           </>)}

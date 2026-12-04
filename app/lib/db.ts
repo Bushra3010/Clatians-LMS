@@ -221,6 +221,8 @@ const SCHEMA = `
   -- list it under its subject. Blank on rows saved before this column existed —
   -- those fall back to resolveSubject(), which reads the title.
   ALTER TABLE content ADD COLUMN IF NOT EXISTS subject TEXT NOT NULL DEFAULT '';
+  -- Written notes / description shown with a video, PDF or link (formatted text).
+  ALTER TABLE content ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
   -- The topic inside that section ("Law of Torts", "Reading Comprehension"), so a
   -- subject's free material lists topic-wise. Blank falls under "Other topics".
   ALTER TABLE content ADD COLUMN IF NOT EXISTS topic TEXT NOT NULL DEFAULT '';
