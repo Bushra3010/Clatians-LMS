@@ -150,6 +150,11 @@ const SCHEMA = `
     email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, name TEXT NOT NULL, password TEXT NOT NULL,
     expires_at BIGINT NOT NULL, sent_at BIGINT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
   );
+  -- Email-code sign-in: one pending code per email, stored hashed.
+  CREATE TABLE IF NOT EXISTS login_otps (
+    email TEXT PRIMARY KEY, code_hash TEXT NOT NULL,
+    expires_at BIGINT NOT NULL, sent_at BIGINT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
+  );
   CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at TEXT NOT NULL DEFAULT ${NOW}

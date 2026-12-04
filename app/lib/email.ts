@@ -47,20 +47,23 @@ export async function sendEmail(msg: { to: string; subject: string; html: string
   }
 }
 
-/** The signup verification email: a big, copyable 6-digit code. */
-export function otpEmail(name: string, code: string): { subject: string; html: string; text: string } {
+/** The signup / login code email: a big, copyable 6-digit code. */
+export function otpEmail(name: string, code: string, purpose: "signup" | "login" = "signup"): { subject: string; html: string; text: string } {
   const first = name.split(" ")[0] || "there";
-  const subject = `${code} is your CLATians verification code`;
-  const text = `Hi ${first},\n\nYour CLATians verification code is ${code}.\nIt expires in 10 minutes.\n\nIf you didn't try to create an account, you can ignore this email.\n\n— Team CLATians`;
+  const login = purpose === "login";
+  const subject = login ? `${code} is your CLATians login code` : `${code} is your CLATians verification code`;
+  const why = login ? "Use this code to log in to CLATians." : "Use this code to verify your email and finish creating your CLATians account.";
+  const ignore = login ? "If you didn't try to log in, you can ignore this email." : "If you didn't try to sign up, you can ignore this email.";
+  const text = `Hi ${first},\n\n${why}\n\nYour code is ${code}. It expires in 10 minutes.\n\n${ignore}\n\n— Team CLATians`;
   const html = `<!doctype html><html><body style="margin:0;background:#F4F6FB;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#0F1729">
   <table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center">
     <table width="100%" cellpadding="0" cellspacing="0" style="max-width:460px;background:#ffffff;border-radius:16px;border:1px solid #E6EAF2">
       <tr><td style="background:#0B1A3F;border-radius:16px 16px 0 0;padding:20px 24px;color:#ffffff;font-size:18px;font-weight:800">CLATians</td></tr>
       <tr><td style="padding:24px">
         <p style="margin:0 0 8px;font-size:15px">Hi ${escapeHtml(first)},</p>
-        <p style="margin:0 0 18px;font-size:14px;color:#4B5875">Use this code to verify your email and finish creating your CLATians account.</p>
+        <p style="margin:0 0 18px;font-size:14px;color:#4B5875">${why}</p>
         <div style="text-align:center;font-size:32px;font-weight:800;letter-spacing:10px;background:#EEF3FF;color:#0B5CFF;border-radius:12px;padding:16px 0">${code}</div>
-        <p style="margin:18px 0 0;font-size:12.5px;color:#7A869E">The code expires in 10 minutes. If you didn't try to sign up, you can ignore this email.</p>
+        <p style="margin:18px 0 0;font-size:12.5px;color:#7A869E">The code expires in 10 minutes. ${ignore}</p>
       </td></tr>
     </table>
   </td></tr></table></body></html>`;

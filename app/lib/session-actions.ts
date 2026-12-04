@@ -13,7 +13,7 @@ import {
 import { db, newId } from "./db";
 import { notify, notifyMany } from "./notify";
 import { sendEmail, otpEmail, emailConfigured } from "./email";
-import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { isStudentApp } from "./student-app";
 
 export type LoginState = { error?: string };
@@ -49,6 +49,78 @@ export async function loginAction(
 export async function logoutAction() {
   await destroySession();
   redirect("/login", RedirectType.replace);
+}
+
+/** Email codes work once Resend is set up (and always in local development). */
+function otpEnabled(): boolean {
+  return emailConfigured() || process.env.NODE_ENV !== "production";
+}
+
+export type CodeLoginState = { error?: string; step?: "verify"; email?: string; info?: string };
+
+/**
+ * Login with an email code, step 1 — for every role. Checks the account and
+ * emails a 6-digit code (valid 10 minutes, one new code a minute).
+ */
+export async function sendLoginCodeAction(_prev: CodeLoginState, formData: FormData): Promise<CodeLoginState> {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(email)) return { error: "Please enter a valid email address." };
+  return issueLoginCode(email);
+}
+
+export async function resendLoginCodeAction(email: string): Promise<CodeLoginState> {
+  return issueLoginCode(String(email ?? "").trim().toLowerCase());
+}
+
+async function issueLoginCode(email: string): Promise<CodeLoginState> {
+  if (!otpEnabled()) return { error: "Email codes aren't available yet — please log in with your password." };
+  const user = await findUserByEmail(email);
+  if (!user) return { error: "No account with this email. New student? Tap Register below." };
+  if (user.status === "suspended") return { error: "This account is suspended. Contact your administrator." };
+  if (user.role !== "student" && await isStudentApp()) {
+    return { error: "This app is for students. Teachers, parents and admins, please log in on the website." };
+  }
+  const now = Date.now();
+  const prev = await db.prepare("SELECT sent_at FROM login_otps WHERE email = ?").get(email) as { sent_at: number } | undefined;
+  if (prev && now - Number(prev.sent_at) < OTP_RESEND_MS) {
+    const wait = Math.ceil((OTP_RESEND_MS - (now - Number(prev.sent_at))) / 1000);
+    return { step: "verify", email, error: `Please wait ${wait}s before asking for a new code.` };
+  }
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  await db.prepare(
+    `INSERT INTO login_otps (email, code_hash, expires_at, sent_at, attempts) VALUES (?, ?, ?, ?, 0)
+     ON CONFLICT (email) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, sent_at = EXCLUDED.sent_at, attempts = 0`
+  ).run(email, codeHash(email, code), now + OTP_TTL_MS, now);
+  const sent = await sendEmail({ to: email, ...otpEmail(user.name, code, "login") });
+  if (!sent.ok) {
+    await db.prepare("DELETE FROM login_otps WHERE email = ?").run(email);
+    return { error: sent.error };
+  }
+  return { step: "verify", email, info: `We sent a 6-digit code to ${email}.` };
+}
+
+/** Login with an email code, step 2 — check it, sign in, go to the user's home. */
+export async function verifyLoginCodeAction(_prev: CodeLoginState, formData: FormData): Promise<CodeLoginState> {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const code = String(formData.get("code") ?? "").replace(/\D/g, "");
+  const row = await db.prepare("SELECT code_hash, expires_at, attempts FROM login_otps WHERE email = ?").get(email) as
+    { code_hash: string; expires_at: number; attempts: number } | undefined;
+  if (!row || Date.now() > Number(row.expires_at) || row.attempts >= OTP_MAX_TRIES) {
+    if (row) await db.prepare("DELETE FROM login_otps WHERE email = ?").run(email);
+    return { error: row && row.attempts >= OTP_MAX_TRIES ? "Too many wrong codes — please ask for a new one." : "This code has expired — please ask for a new one." };
+  }
+  const given = Buffer.from(codeHash(email, code), "hex");
+  const stored = Buffer.from(row.code_hash, "hex");
+  if (code.length !== 6 || given.length !== stored.length || !timingSafeEqual(given, stored)) {
+    await db.prepare("UPDATE login_otps SET attempts = attempts + 1 WHERE email = ?").run(email);
+    const left = OTP_MAX_TRIES - row.attempts - 1;
+    return { step: "verify", email, error: left > 0 ? `That code isn't right — ${left} ${left === 1 ? "try" : "tries"} left.` : "Too many wrong codes — please ask for a new one." };
+  }
+  await db.prepare("DELETE FROM login_otps WHERE email = ?").run(email);
+  const user = await findUserByEmail(email);
+  if (!user || user.status === "suspended") return { error: "This account can't log in. Contact your administrator." };
+  await createSession(user.id);
+  redirect(HOME_BY_ROLE[user.role as keyof typeof HOME_BY_ROLE] ?? "/", RedirectType.replace);
 }
 
 export type SignupState = { error?: string; step?: "verify"; email?: string; info?: string };
@@ -95,17 +167,17 @@ export async function signupAction(
 
   if (name.length < 2) return { error: "Please enter your full name." };
   if (!/^\S+@\S+\.\S+$/.test(email)) return { error: "Please enter a valid email address." };
-  if (password.length < 6) return { error: "Password must be at least 6 characters." };
   if (await findUserByEmail(email)) {
-    return { error: "An account with this email already exists — please sign in instead." };
+    return { error: "An account with this email already exists — please log in instead." };
   }
-  // Email verification switches on by itself once RESEND_API_KEY is set. Until
-  // then the live site creates the account straight away (local development
-  // still goes through the code, printed in the server log).
-  if (!emailConfigured() && process.env.NODE_ENV === "production") {
+  // With email codes on, students never need a password: they log in with a
+  // code each time. Until RESEND_API_KEY is set the live site can't send codes,
+  // so it falls back to a password and creates the account straight away.
+  if (!otpEnabled()) {
+    if (password.length < 6) return { error: "Password must be at least 6 characters." };
     return createStudent(email, name, hashPassword(password));
   }
-  return issueCode(email, name, hashPassword(password));
+  return issueCode(email, name, hashPassword(password || randomBytes(24).toString("hex")));
 }
 
 /** Step 1b — send a new code to an email that already has a pending signup. */
@@ -150,7 +222,7 @@ export async function verifySignupAction(
 /** Create the student account (password already hashed), welcome them and sign in. */
 async function createStudent(email: string, name: string, passwordHash: string): Promise<SignupState> {
   if (await findUserByEmail(email)) {
-    return { error: "An account with this email already exists — please sign in instead." };
+    return { error: "An account with this email already exists — please log in instead." };
   }
   const id = newId();
   await db.prepare(

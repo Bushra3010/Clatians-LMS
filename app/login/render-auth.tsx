@@ -10,8 +10,8 @@ export async function renderAuth(tab: "login" | "register") {
   // straight to their home instead of seeing a sign-in form.
   const user = await auth();
   if (user) redirect(HOME_BY_ROLE[user.role] ?? "/");
-  // Email codes are on once Resend is configured (always on in local development).
-  const verifyEmail = emailConfigured() || process.env.NODE_ENV !== "production";
-  return <AuthScreen initialTab={tab} studentApp={await isStudentApp()} verifyEmail={verifyEmail} />;
+  // Email-code login is on once Resend is configured (always on in local development).
+  const otp = emailConfigured() || process.env.NODE_ENV !== "production";
+  return <AuthScreen initialTab={tab} studentApp={await isStudentApp()} otp={otp} />;
 }
 

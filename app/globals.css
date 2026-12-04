@@ -320,3 +320,6 @@ h1, h2, h3, h4 { letter-spacing: -0.02em; }
   .dq-item { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; border: 1px solid #EEF1F6; background: white; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; text-align: left; }
   .dq-item:hover { background: #F8FAFD; border-color: #DCE2EE; }
 }
+
+/* Auth screen slides: swipeable, no visible scrollbar. */
+.auth-slides::-webkit-scrollbar { display: none; }
