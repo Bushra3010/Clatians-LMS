@@ -6,12 +6,12 @@ import { requireRole, auth } from "./auth";
 import { notifyMany } from "./notify";
 import { logAudit } from "./audit";
 
-/** Student marks all their notifications as read (called when the inbox opens). */
+/** Student (or parent) marks all their notifications as read (called when the inbox opens). */
 export async function markNotificationsReadAction() {
   const user = await auth();
   if (!user) return;
   await db.prepare("UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0").run(user.id);
-  revalidatePath("/");
+  revalidatePath(user.role === "parent" ? "/parent" : "/", "layout");
 }
 
 /** Admin broadcasts an announcement to all students, or one batch. */

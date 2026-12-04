@@ -34,7 +34,7 @@ export async function createUserAction(formData: FormData) {
   ).run(newId(), name, email, hashPassword(password), role);
 
   await logAudit(admin, "Created user", `${name} (${role})`);
-  revalidatePath("/admin/users");
+  revalidatePath("/admin", "layout");
   revalidatePath("/admin");
 }
 
@@ -71,7 +71,7 @@ export async function convertLeadAction(formData: FormData) {
   await awardReferralIfDue(leadId); // referrer earns credit exactly once
   await logAudit(admin, "Converted lead to student", `${lead.name} (${email})`);
   revalidatePath("/admin/leads");
-  revalidatePath("/admin/users");
+  revalidatePath("/admin", "layout");
   revalidatePath("/admin");
   revalidatePath("/");
 }
@@ -108,7 +108,7 @@ export async function createParentAction(formData: FormData) {
 
   await notify(parent.id, "info", "Guardian access ready", `You can now follow ${student.name}'s progress, attendance and fees on the parent portal.`);
   await logAudit(admin, "Linked parent to student", `${parent.name} → ${student.name}`);
-  revalidatePath("/admin/users");
+  revalidatePath("/admin", "layout");
 }
 
 /** Edit a user's name and role. An admin can't demote their own account. */
@@ -117,12 +117,15 @@ export async function editUserAction(formData: FormData) {
   const userId = String(formData.get("userId") ?? "");
   const name = String(formData.get("name") ?? "").trim();
   const role = String(formData.get("role") ?? "") as Role;
-  if (!userId || !name || !["student", "teacher", "admin"].includes(role)) return;
+  if (!userId || !name || !["student", "teacher", "admin", "parent"].includes(role)) return;
   if (userId === admin.id && role !== "admin") return; // don't lock yourself out
+  // Parents stay parents (their links depend on it); nobody else becomes one here.
+  const current = await db.prepare("SELECT role FROM users WHERE id = ?").get(userId) as { role: string } | undefined;
+  if (!current || (current.role === "parent") !== (role === "parent")) return;
 
   await db.prepare("UPDATE users SET name = ?, role = ? WHERE id = ?").run(name, role, userId);
   await logAudit(admin, "Edited user", `${name} → ${role}`);
-  revalidatePath("/admin/users");
+  revalidatePath("/admin", "layout");
   revalidatePath("/admin");
 }
 
@@ -141,7 +144,7 @@ export async function resetUserPasswordAction(formData: FormData) {
     await db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId); // force re-login with the new password
   }
   await logAudit(admin, "Reset password", target.name);
-  revalidatePath("/admin/users");
+  revalidatePath("/admin", "layout");
 }
 
 export async function setUserStatusAction(formData: FormData) {
@@ -157,7 +160,7 @@ export async function setUserStatusAction(formData: FormData) {
     await db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId); // force sign-out
   }
   await logAudit(admin, status === "suspended" ? "Suspended user" : "Reactivated user", target?.name ?? userId);
-  revalidatePath("/admin/users");
+  revalidatePath("/admin", "layout");
 }
 
 // ────────────────────────────────────────────────────────────
@@ -773,4 +776,14 @@ export async function unenrollBatchStudentAction(formData: FormData) {
 
   revalidatePath(`/admin/batches/${batchId}/enrollments`);
   revalidatePath("/admin/batches");
+}
+
+/** Remove a parent's access to one student (the parent account stays). */
+export async function unlinkParentAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const parentId = String(formData.get("parentId") ?? "");
+  const studentId = String(formData.get("studentId") ?? "");
+  const r = await db.prepare("DELETE FROM guardian_links WHERE guardian_id = ? AND student_id = ?").run(parentId, studentId);
+  if (r.changes) await logAudit(admin, "Unlinked parent from student", `${parentId} → ${studentId}`);
+  revalidatePath("/admin", "layout");
 }

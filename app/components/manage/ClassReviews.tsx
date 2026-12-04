@@ -36,7 +36,7 @@ export default async function ClassReviews({ teacherId }: { teacherId: string | 
   const low = rows.filter((r) => r.rating <= 2).length;
 
   return (
-    <div className="space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Class Reviews</h1>
         <p className="text-sm text-slate-500 mt-1">

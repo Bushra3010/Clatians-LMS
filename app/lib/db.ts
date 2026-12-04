@@ -127,16 +127,6 @@ const SCHEMA = `
     student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at TEXT NOT NULL DEFAULT ${NOW}, PRIMARY KEY (guardian_id, student_id)
   );
-  -- Fee dues the admin sets per student (installments). The late fine is
-  -- worked out from the due date when shown or paid; fine_paid records it.
-  CREATE TABLE IF NOT EXISTS fee_installments (
-    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    course_id TEXT REFERENCES courses(id) ON DELETE SET NULL, title TEXT NOT NULL,
-    amount INTEGER NOT NULL, due_date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
-    fine_paid INTEGER NOT NULL DEFAULT 0, paid_at TEXT NOT NULL DEFAULT '', invoice_no TEXT NOT NULL DEFAULT '',
-    last_reminded TEXT NOT NULL DEFAULT '', created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
-    created_at TEXT NOT NULL DEFAULT ${NOW}
-  );
   CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   -- Referral credit a student gave to another student.
   CREATE TABLE IF NOT EXISTS credit_transfers (
@@ -189,6 +179,16 @@ const SCHEMA = `
   -- The course a student has picked in the app (before or without buying it);
   -- it heads their home screen. Enrolled courses take precedence.
   ALTER TABLE users ADD COLUMN IF NOT EXISTS selected_course_id TEXT REFERENCES courses(id) ON DELETE SET NULL;
+  -- Fee dues the admin sets per student (installments). The late fine is
+  -- worked out from the due date when shown or paid; fine_paid records it.
+  CREATE TABLE IF NOT EXISTS fee_installments (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    course_id TEXT REFERENCES courses(id) ON DELETE SET NULL, title TEXT NOT NULL,
+    amount INTEGER NOT NULL, due_date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+    fine_paid INTEGER NOT NULL DEFAULT 0, paid_at TEXT NOT NULL DEFAULT '', invoice_no TEXT NOT NULL DEFAULT '',
+    last_reminded TEXT NOT NULL DEFAULT '', created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
   CREATE TABLE IF NOT EXISTS payments (
     id TEXT PRIMARY KEY, user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
     course_id TEXT REFERENCES courses(id) ON DELETE SET NULL, amount INTEGER NOT NULL DEFAULT 0,

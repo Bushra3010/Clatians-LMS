@@ -145,7 +145,7 @@ export default async function GlobalSearchPage({
                     {d.referralCredit > 0 && (
                       <span className="rounded px-2 py-0.5 font-medium bg-green-50 text-green-700">₹{d.referralCredit.toLocaleString("en-IN")} referral credit</span>
                     )}
-                    <Link href="/admin/users" className="text-gold-700 font-medium hover:underline">Manage account →</Link>
+                    <Link href="/admin/students" className="text-gold-700 font-medium hover:underline">Manage account →</Link>
                     <Link href="/admin/attendance" className="text-gold-700 font-medium hover:underline">Attendance →</Link>
                     <Link href="/admin/progress" className="text-gold-700 font-medium hover:underline">Progress →</Link>
                     <Link href="/admin/payments" className="text-gold-700 font-medium hover:underline">Payments →</Link>

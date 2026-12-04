@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export default async function AccountPage() {
   const user = await requireRole(["teacher"]);
   return (
-    <div className="max-w-xl space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-2xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">My Account</h1>
         <p className="text-sm text-slate-500 mt-1">Your sign-in details for CLATians LMS.</p>

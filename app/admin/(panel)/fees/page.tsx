@@ -31,7 +31,7 @@ export default async function AdminFeesPage({ searchParams }: { searchParams: Pr
   const sum = (xs: typeof withDue, f: (x: (typeof withDue)[number]) => number) => xs.reduce((n, x) => n + f(x), 0);
 
   return (
-    <div className="space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Fee Dues</h1>
         <p className="text-sm text-slate-500 mt-1">Installments per student. Students and parents get reminders 3 days before, on the day, and daily once overdue — with the late fine added automatically.</p>

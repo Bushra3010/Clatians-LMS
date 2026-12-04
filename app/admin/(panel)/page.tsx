@@ -1,5 +1,8 @@
 import { db } from "@/app/lib/db";
 import { fmtIST } from "@/app/lib/dates";
+import { todayIST } from "@/app/lib/fees";
+import { AppIcon, type IconName } from "@/app/components/AppIcon";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -63,6 +66,27 @@ export default async function DashboardPage() {
     )
     .all(nowIso) as ClassRow[];
 
+  // One card per section of the student app, with what needs attention there.
+  const liveNow = await scalar("SELECT COUNT(*) AS n FROM live_classes WHERE status='live'");
+  const classesAhead = await scalar("SELECT COUNT(*) AS n FROM live_classes WHERE status='scheduled' AND start_at > ?", [nowIso]);
+  const testCount = await scalar("SELECT COUNT(*) AS n FROM tests");
+  const attemptsWeek = await scalar("SELECT COUNT(*) AS n FROM test_attempts WHERE status='submitted' AND submitted_at >= to_char((now() at time zone 'utc') - interval '7 days', 'YYYY-MM-DD HH24:MI:SS')");
+  const resourceCount = await scalar("SELECT COUNT(*) AS n FROM resources");
+  const openDoubts = await scalar("SELECT COUNT(*) AS n FROM doubts WHERE status='open'");
+  const overdueFees = await scalar("SELECT COUNT(*) AS n FROM fee_installments WHERE status='pending' AND due_date < ?", [todayIST()]);
+  const parents = await scalar("SELECT COUNT(*) AS n FROM users WHERE role='parent'");
+  const unlinkedParents = await scalar("SELECT COUNT(*) AS n FROM users u WHERE role='parent' AND NOT EXISTS (SELECT 1 FROM guardian_links g WHERE g.guardian_id = u.id)");
+  const sections: { href: string; icon: IconName; title: string; value: string; sub: string; alert?: boolean }[] = [
+    { href: "/admin/courses", icon: "library", title: "Courses", value: String(activeCourses), sub: "active courses & batches" },
+    { href: "/admin/classes", icon: "video", title: "Live Classes", value: liveNow ? `${liveNow} live` : String(classesAhead), sub: liveNow ? `${classesAhead} more scheduled` : "scheduled ahead", alert: liveNow > 0 },
+    { href: "/admin/tests", icon: "clipboard", title: "Test Series", value: String(testCount), sub: `${attemptsWeek} attempts this week` },
+    { href: "/admin/resources", icon: "gift", title: "Free Resources", value: String(resourceCount), sub: pendingContent ? `${pendingContent} awaiting approval` : "in the library", alert: pendingContent > 0 },
+    { href: "/admin/doubts", icon: "chat", title: "Doubts", value: String(openDoubts), sub: openDoubts ? "waiting for an answer" : "all answered", alert: openDoubts > 0 },
+    { href: "/admin/fees", icon: "wallet", title: "Fee Dues", value: String(overdueFees), sub: overdueFees ? "installments overdue" : "nothing overdue", alert: overdueFees > 0 },
+    { href: "/admin/parents", icon: "users", title: "Parents", value: String(parents), sub: unlinkedParents ? `${unlinkedParents} not linked to a child` : "all linked", alert: unlinkedParents > 0 },
+    { href: "/admin/referrals", icon: "share", title: "Refer & Earn", value: "", sub: "referrals and credit" },
+  ];
+
   const maxStudents = Math.max(1, ...courseRows.map((c) => c.students));
 
   const cards = [
@@ -101,6 +125,21 @@ export default async function DashboardPage() {
         ))}
       </div>
 
+      <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-3">Student app — manage each section</h2>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
+        {sections.map((x) => (
+          <Link key={x.href} href={x.href} className="group rounded-xl bg-white border border-slate-200 p-4 hover:border-blue-300 hover:shadow-sm transition">
+            <div className="flex items-center gap-2">
+              <span className={`flex h-9 w-9 items-center justify-center rounded-lg ${x.alert ? "bg-red-50 text-red-600" : "bg-blue-50 text-blue-600"}`}><AppIcon name={x.icon} size={18} /></span>
+              <span className="text-sm font-semibold text-slate-900">{x.title}</span>
+            </div>
+            {x.value && <div className={`mt-3 text-xl font-semibold tabular-nums ${x.alert ? "text-red-600" : "text-slate-900"}`}>{x.value}</div>}
+            <div className={`text-xs text-slate-500 ${x.value ? "mt-0.5" : "mt-3"}`}>{x.sub}</div>
+            <div className="mt-2 text-xs font-medium text-blue-600 group-hover:underline">Manage →</div>
+          </Link>
+        ))}
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Enrollment by course */}
         <section className="rounded-xl bg-white border border-slate-200 p-6">
@@ -131,7 +170,7 @@ export default async function DashboardPage() {
             <a href="/admin/content" className="text-xs text-gold-700 hover:underline">View all →</a>
           </div>
           <div className="space-y-3">
-            {pendingRows.length === 0 && <p className="text-sm text-slate-400">Nothing pending. All caught up. 🎉</p>}
+            {pendingRows.length === 0 && <p className="text-sm text-slate-400">Nothing pending. All caught up.</p>}
             {pendingRows.map((r) => (
               <div key={r.id} className="flex items-center justify-between border-b border-slate-100 pb-2 last:border-0">
                 <div className="min-w-0">
@@ -151,7 +190,7 @@ export default async function DashboardPage() {
             <a href="/admin/leads" className="text-xs text-gold-700 hover:underline">View all →</a>
           </div>
           <div className="space-y-3">
-            {recentLeads.length === 0 && <p className="text-sm text-slate-400">No new enquiries. 🎉</p>}
+            {recentLeads.length === 0 && <p className="text-sm text-slate-400">No new enquiries.</p>}
             {recentLeads.map((l, i) => (
               <div key={i} className="flex items-center justify-between border-b border-slate-100 pb-2 last:border-0">
                 <div className="min-w-0">

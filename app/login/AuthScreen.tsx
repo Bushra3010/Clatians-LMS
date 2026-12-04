@@ -59,6 +59,13 @@ export default function AuthScreen({ initialTab = "login", studentApp = false, o
           {studentApp ? "" : "Students, parents and teachers all log in here. "}
           By continuing you accept the CLATians Privacy Policy and Terms &amp; Conditions.
         </p>
+        {!studentApp && (
+          <p style={{ margin: "12px 0 0", display: "flex", justifyContent: "center", gap: 18, fontSize: 13, fontWeight: 700 }}>
+            <a href="/admin" style={{ color: "var(--blue)", textDecoration: "none" }}>Admin panel</a>
+            <a href="/teacher" style={{ color: "var(--blue)", textDecoration: "none" }}>Teacher panel</a>
+            <a href="/parent" style={{ color: "var(--blue)", textDecoration: "none" }}>Parent panel</a>
+          </p>
+        )}
       </div>
     </div>
   );

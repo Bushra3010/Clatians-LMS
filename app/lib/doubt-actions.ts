@@ -27,6 +27,7 @@ export async function askDoubtAction(subject: string, body: string, attachmentUr
 
   revalidatePath("/");
   revalidatePath("/teacher/doubts");
+  revalidatePath("/admin/doubts");
 }
 
 /** A teacher/admin answers a student's doubt. */
@@ -50,6 +51,7 @@ export async function answerDoubtAction(formData: FormData) {
   }
 
   revalidatePath("/teacher/doubts");
+  revalidatePath("/admin/doubts");
   revalidatePath("/");
 }
 
@@ -98,5 +100,6 @@ export async function postDoubtMessageAction(doubtId: string, body: string): Pro
   // Note: no revalidatePath("/") here — it remounts the student SPA (state
   // resets to Home mid-conversation). The client calls router.refresh() itself.
   revalidatePath("/teacher/doubts");
+  revalidatePath("/admin/doubts");
   return { ok: true };
 }
