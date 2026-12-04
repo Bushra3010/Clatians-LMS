@@ -1,7 +1,6 @@
 import "server-only";
 import { Pool, types, type PoolClient } from "pg";
 import { scryptSync, randomBytes, createHash } from "node:crypto";
-import { VOCAB, CA_QUIZ, NLUS } from "./clat-data";
 
 // ────────────────────────────────────────────────────────────
 // Connection — PostgreSQL (Supabase in prod).
@@ -627,75 +626,8 @@ async function seed(c: PoolClient): Promise<void> {
     } else {
       console.warn("[seed] No admin created: set ADMIN_EMAIL and ADMIN_PASSWORD (8+ characters) before first start.");
     }
-    // Sample material below has no author — it belongs to the institute.
-    const teacherId: string | null = null;
-
-    const cSql = "INSERT INTO courses (id, name, description, status, price) VALUES (?, ?, ?, ?, ?)";
-    const clat2026 = id(), clat2027 = id(), clatCrash = id();
-    await run(cSql, [clat2026, "CLAT 2026", "Full-length CLAT 2026 preparation batch.", "active", 18999]);
-    await run(cSql, [clat2027, "CLAT 2027 Foundation", "Two-year foundation programme.", "active", 12999]);
-    await run(cSql, [clatCrash, "CLAT Crash Course", "60-day intensive sprint before the exam.", "active", 4999]);
-
-    const conSql = "INSERT INTO content (id, title, type, body, status, author_id, course_id) VALUES (?, ?, ?, ?, ?, ?, ?)";
-    await run(conSql, [id(), "Legal Reasoning: Torts Basics", "video", "https://youtu.be/jNQXAC9IVRw", "approved", teacherId, clat2026]);
-    await run(conSql, [id(), "Constitution — Handwritten Notes", "notes", "https://www.constituteproject.org/constitution/India_2016.pdf", "approved", teacherId, clat2026]);
-    await run(conSql, [id(), "July Current Affairs Digest", "current-affairs", "Weekly compiled current affairs: SC judgements, Parliament bills, and economy highlights.", "approved", teacherId, clat2026]);
-    await run(conSql, [id(), "Logical Reasoning Set 4", "practice", "25 practice questions on syllogisms and critical reasoning.", "approved", teacherId, clat2026]);
-    await run(conSql, [id(), "English: Reading Comprehension Pack", "notes", "RC practice passages with answer keys.", "pending", teacherId, clat2026]);
-    await run(conSql, [id(), "Crash Course: Legal Sprint", "video", "https://youtu.be/jNQXAC9IVRw", "approved", teacherId, clatCrash]);
-    await run(conSql, [id(), "Crash Course: 40 Rapid MCQs", "practice", "40 timed questions for the final sprint.", "approved", teacherId, clatCrash]);
-
-    const clsSql = "INSERT INTO live_classes (id, title, subject, course_id, teacher_id, start_at, duration_min, join_url, status, recording_url, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-    const iso = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
-    const yt = "https://www.youtube.com/watch?v=jNQXAC9IVRw";
-    await run(clsSql, [id(), "Landmark SC Judgements", "Legal Reasoning", clat2026, teacherId, iso(-15), 90, yt, "live", "", "Bring the case list PDF."]);
-    await run(clsSql, [id(), "Reading Comprehension Drills", "English & GK", clat2026, teacherId, iso(180), 60, yt, "scheduled", "", ""]);
-    await run(clsSql, [id(), "Number Systems & Averages", "Quantitative", clat2026, teacherId, iso(1440), 60, yt, "scheduled", "", ""]);
-    const endedClassId = id();
-    await run(clsSql, [endedClassId, "Constitution: Preamble & Rights", "Legal Reasoning", clat2026, teacherId, iso(-2880), 75, "", "ended", "https://youtu.be/jNQXAC9IVRw", "Full recording of the session."]);
-
-    const testId = id();
-    await run("INSERT INTO tests (id, title, description, type, course_id, duration_min, status, created_by) VALUES (?, ?, ?, 'mock', ?, 30, 'published', ?)",
-      [testId, "CLAT 2026 — Full Mock 1", "Full-length pattern mock covering all sections.", clat2026, teacherId]);
-    const qSql = "INSERT INTO questions (id, test_id, subject, text, opt_a, opt_b, opt_c, opt_d, correct, marks, negative, order_idx) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0.25, ?)";
-    const qs: [string, string, string, string, string, string, string][] = [
-      ["Legal Reasoning", "A principle states: 'Whoever causes hurt shall be liable.' X pushed Y in self-defence and Y was hurt. Is X liable?", "Yes, hurt was caused", "No, self-defence is an exception not in the principle — apply principle only", "Only if Y complains", "Cannot be determined", "a"],
-      ["English", "Choose the word most similar in meaning to 'Ephemeral'.", "Permanent", "Short-lived", "Colourful", "Ancient", "b"],
-      ["GK & Current Affairs", "The Preamble to the Indian Constitution was amended by which Amendment Act?", "24th", "42nd", "44th", "52nd", "b"],
-      ["Quantitative", "If a shopkeeper sells at 20% profit and the cost is ₹500, the selling price is:", "₹520", "₹580", "₹600", "₹620", "c"],
-      ["Logical Reasoning", "All roses are flowers. Some flowers fade quickly. Therefore:", "All roses fade quickly", "Some roses fade quickly", "No valid conclusion about roses fading", "Roses never fade", "c"],
-    ];
-    for (let i = 0; i < qs.length; i++) {
-      const qid = id(); const q = qs[i];
-      await run(qSql, [qid, testId, q[0], q[1], q[2], q[3], q[4], q[5], q[6], i]);
-    }
-    const lSql = "INSERT INTO leads (id, name, phone, email, interest, demo_date, message, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
-    await run(lSql, [id(), "Ananya Verma", "+91 98765 43210", "ananya@example.com", "CLAT 2026", "", "Want to know about the fee structure.", "new", ""]);
-    await run(lSql, [id(), "Karan Malhotra", "+91 91234 56780", "karan@example.com", "CLAT Crash Course", "", "Interested in a demo class this weekend.", "contacted", "Called on Mon, will decide after demo."]);
-    await run(lSql, [id(), "Fatima Sheikh", "+91 99887 76655", "fatima@example.com", "CLAT 2027 Foundation", "", "", "demo", "Demo booked for Saturday 4 PM."]);
-
-    const rSql = "INSERT INTO resources (id, type, title, body, data, status, created_by, order_idx) VALUES (?, ?, ?, ?, ?, 'published', ?, ?)";
-    const seedRes = async (type: string, rows: { title: string; body: string; data: object }[]) => {
-      for (let i = 0; i < rows.length; i++) await run(rSql, [id(), type, rows[i].title, rows[i].body, JSON.stringify(rows[i].data), teacherId, i]);
-    };
-    await seedRes("tip", [
-      { title: "Master Legal Reasoning", body: "Never use personal knowledge — only the given principle matters.", data: { tag: "Legal Reasoning", icon: "⚖️", color: "#3D2411", points: ["Re-read the principle before the facts.", "Apply only what the principle says.", "Watch keywords: shall, must, except.", "Eliminate options that add extra conditions."] } },
-      { title: "Finish all 5 RC passages in 45 min", body: "Reading Comprehension tests inference, not reading speed.", data: { tag: "English", icon: "📖", color: "#0891B2", points: ["Read the questions before the passage.", "Inference answers are never too extreme.", "Spend max 8 minutes per passage.", "Skip and return if stuck."] } },
-      { title: "Current Affairs — 30 minutes daily", body: "A consistent daily routine is all you need for GK.", data: { tag: "GK & CA", icon: "📰", color: "var(--purple)", points: ["Read one editorial daily.", "Focus: Courts, Parliament, Economy.", "Make weekly flashcards of 20 items.", "Revise last month every Sunday."] } },
-      { title: "Score 8+ in Quant with minimum effort", body: "Only 10 questions — be smart about which you attempt.", data: { tag: "Quantitative", icon: "🔢", color: "var(--green)", points: ["Master Ratio, %, Averages, P&L.", "Skip anything over 90 seconds.", "Target 8/10, not perfection."] } },
-    ]);
-    await seedRes("story", [
-      { title: "Shreya Agarwal", body: "The mock tests were exactly like the real exam.", data: { college: "NLU Delhi", rank: "AIR 3", initials: "SA", color: "var(--blue)" } },
-      { title: "Varun Nair", body: "CLATians faculty made legal reasoning finally click.", data: { college: "NLU Bangalore", rank: "AIR 7", initials: "VN", color: "var(--error-text)" } },
-      { title: "Priya Singh", body: "Daily practice and honest analysis got me my rank.", data: { college: "NALSAR", rank: "AIR 12", initials: "PS", color: "var(--purple)" } },
-    ]);
-    await seedRes("update", [
-      { title: "CLAT 2026 Mock Test #8 is live", body: "A new full-length mock based on the latest CLAT pattern.", data: { tag: "New Test", icon: "📝", color: "var(--error-text)", dateLabel: "This week", more: "Open the Daily Mock Test card on Home to attempt it and see your rank.", hot: 1 } },
-      { title: "NLU Spotlight — weekly live sessions", body: "NLU students share their prep experience, live.", data: { tag: "Live Event", icon: "🎓", color: "#0891B2", dateLabel: "This week", more: "Sessions appear in your Live Classes timetable with a reminder.", hot: 0 } },
-      { title: "New legal-vocabulary flashcards added", body: "Fresh words with meanings and examples.", data: { tag: "Feature", icon: "💡", color: "#DB2777", dateLabel: "This week", more: "Try them under CLAT Tools → Vocabulary.", hot: 0 } },
-    ]);
-    await seedRes("vocab", VOCAB.map((v) => ({ title: v.word, body: v.meaning, data: { example: v.example } })));
-    await seedRes("caq", CA_QUIZ.map((q) => ({ title: q.q, body: "", data: { options: q.options, correct: q.correct, explain: q.explain } })));
-    await seedRes("nlu", NLUS.map((n) => ({ title: n.name, body: "", data: { city: n.city, ...n.closing } })));
+    // Nothing else is seeded: courses and batches come from the website's
+    // catalog, and every lecture, note, test, class and resource is added by
+    // the admin or teachers. (The old sample material was removed.)
   }
 }

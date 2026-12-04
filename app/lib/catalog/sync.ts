@@ -1,9 +1,5 @@
 "server-only";
 
-import { seedDemoSyllabus } from "./demo-syllabus";
-import { seedDemoMocks } from "./demo-mocks";
-import { seedChapterTests } from "./demo-chapter-tests";
-import { seedTopicTests } from "./demo-topic-tests";
 import { db, newId } from "../db";
 import { courses as bundledCourses, type Course } from "./courses";
 import { batches as bundledBatches, type Batch } from "./batches";
@@ -357,86 +353,10 @@ async function runEnsureCatalog(): Promise<void> {
     }
   }
 
-  // Papers reference courses by slug, so this runs after the catalog exists.
-  const claimContent = await db.prepare(
-    "INSERT INTO meta (key) VALUES ('study_content') ON CONFLICT DO NOTHING"
-  ).run();
-  if (claimContent.changes === 1) {
-    try {
-      await seedStudyContent();
-    } catch (e) {
-      await db.prepare("DELETE FROM meta WHERE key = 'study_content'").run();
-      throw e;
-    }
-  }
-
-  // Starter subject → chapter → topic content and the comprehension tests.
-  // v4: every offline / online course (including the live site's new ones) gets
-  // the five subjects with chapters and timed topics. seedDemoSyllabus is
-  // find-or-create at every level, so this only fills in what is missing.
-  const claimSyllabus = await db.prepare(
-    "INSERT INTO meta (key) VALUES ('demo_syllabus_v4') ON CONFLICT DO NOTHING"
-  ).run();
-  if (claimSyllabus.changes === 1) {
-    try {
-      await seedDemoSyllabus(await contentAuthorId());
-    } catch (e) {
-      await db.prepare("DELETE FROM meta WHERE key = 'demo_syllabus_v4'").run();
-      throw e;
-    }
-  }
-
-  // Full mock tests (all five sections mixed) for every batch's Tests tab.
-  const claimMocks = await db.prepare(
-    "INSERT INTO meta (key) VALUES ('demo_mocks_v1') ON CONFLICT DO NOTHING"
-  ).run();
-  if (claimMocks.changes === 1) {
-    try {
-      await seedDemoMocks(await contentAuthorId());
-    } catch (e) {
-      await db.prepare("DELETE FROM meta WHERE key = 'demo_mocks_v1'").run();
-      throw e;
-    }
-  }
-
-  // Free Resources: a free lecture and a free live class per CLAT section.
-  const claimFree = await db.prepare(
-    "INSERT INTO meta (key) VALUES ('free_resources_v3') ON CONFLICT DO NOTHING"
-  ).run();
-  if (claimFree.changes === 1) {
-    try {
-      await seedFreeResources();
-    } catch (e) {
-      await db.prepare("DELETE FROM meta WHERE key = 'free_resources_v3'").run();
-      throw e;
-    }
-  }
-
-  // Chapter tests for the starter chapters (v2: several per chapter, via chapter_tests).
-  const claimChapterTests = await db.prepare(
-    "INSERT INTO meta (key) VALUES ('demo_chapter_tests_v2') ON CONFLICT DO NOTHING"
-  ).run();
-  if (claimChapterTests.changes === 1) {
-    try {
-      await seedChapterTests(await contentAuthorId());
-    } catch (e) {
-      await db.prepare("DELETE FROM meta WHERE key = 'demo_chapter_tests_v2'").run();
-      throw e;
-    }
-  }
-
-  // Extra topic tests, so a topic can show Topic Test 1, Topic Test 2….
-  const claimTopicTests = await db.prepare(
-    "INSERT INTO meta (key) VALUES ('demo_topic_tests_v1') ON CONFLICT DO NOTHING"
-  ).run();
-  if (claimTopicTests.changes === 1) {
-    try {
-      await seedTopicTests(await contentAuthorId());
-    } catch (e) {
-      await db.prepare("DELETE FROM meta WHERE key = 'demo_topic_tests_v1'").run();
-      throw e;
-    }
-  }
+  // Only the website's real catalog is pulled in. The demo study content,
+  // syllabus, mocks, free lectures/classes and starter tests that used to be
+  // seeded here were removed: all learning material is now added by the
+  // admin / teachers in the panel.
 }
 
 // ────────────────────────────────────────────────────────────

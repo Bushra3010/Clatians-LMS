@@ -213,9 +213,11 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
   const goScreen = (screen: Screen) => navigate({ screen, detail: null, profile: false });
 
   const handleToolClick = (tool: string) => {
+    // "Video lectures" and "Study Notes" open the same subject-wise pages as
+    // My Learning → Free Resources (CLAT sections → topics).
+    const free: Record<string, FreeCategory> = { "videos": "video", "notes": "notes" };
+    if (free[tool]) { setFreeCategory(free[tool]); openDetail("free-resources"); return; }
     const map: Record<string, DetailPage> = {
-      "videos": "videos",
-      "notes": "notes",
       "practice": "practice",
       "ai-practice": "ai-practice",
       "current-affairs": "current-affairs",
