@@ -1,8 +1,6 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import Link from "next/link";
-import ClatLogo from "../components/ClatLogo";
 import { AppIcon, type IconName } from "../components/AppIcon";
 import { signupAction, verifySignupAction, resendSignupCodeAction, type SignupState } from "../lib/session-actions";
 
@@ -16,9 +14,9 @@ const PERKS: { icon: IconName; text: string }[] = [
 
 /**
  * Student signup in two steps: details → a 6-digit code emailed to them →
- * account created. `studentApp`: opened inside the Android app (no demo link).
+ * account created. The Register tab of the auth screen — students only.
  */
-export default function SignupForm({ studentApp = false, verifyEmail = true }: { studentApp?: boolean; verifyEmail?: boolean }) {
+export default function SignupForm({ verifyEmail = true, onLogin }: { verifyEmail?: boolean; onLogin: () => void }) {
   const [details, sendCode, sending] = useActionState(signupAction, initial);
   const [check, verify, verifying] = useActionState(verifySignupAction, initial);
   const [editing, setEditing] = useState(false);
@@ -56,18 +54,7 @@ export default function SignupForm({ studentApp = false, verifyEmail = true }: {
   const info = onVerify ? (resent && !resent.error ? resent.info : details.info) : undefined;
 
   return (
-    <div style={{
-      minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20,
-      background: "radial-gradient(circle at 85% 10%, rgba(245,166,35,0.25), transparent 40%), linear-gradient(155deg,#0B1A3F 0%,#12307A 55%,#1D4ED8 100%)",
-    }}>
-      <div style={{ width: "100%", maxWidth: 410 }}>
-        <div style={{ display: "flex", justifyContent: "center", marginBottom: 18 }}>
-          <div style={{ background: "white", borderRadius: 18, padding: "12px 26px", boxShadow: "0 10px 30px rgba(0,0,0,0.25)" }}>
-            <ClatLogo size="md" showTagline={true} />
-          </div>
-        </div>
-
-        <div style={{ background: "white", borderRadius: 22, padding: "28px 24px 24px", boxShadow: "0 18px 50px rgba(5,15,45,0.35)" }}>
+    <>
           {/* Steps */}
           {verifyEmail && <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
             {["Your details", "Verify email"].map((label, i) => {
@@ -147,16 +134,9 @@ export default function SignupForm({ studentApp = false, verifyEmail = true }: {
           )}
 
           <p style={{ margin: "18px 0 0", textAlign: "center", fontSize: 13, color: "var(--ink-soft)" }}>
-            Already have an account? <Link href="/login" style={{ color: "var(--blue)", fontWeight: 700, textDecoration: "none" }}>Sign in</Link>
+            Already have an account? <button type="button" onClick={onLogin} style={{ ...linkBtn, color: "var(--blue)" }}>Login</button>
           </p>
-          {!studentApp && (
-            <p style={{ margin: "8px 0 0", textAlign: "center", fontSize: 12.5, color: "var(--ink-mute)" }}>
-              Prefer talking to us first? <Link href="/enquiry" style={{ color: "var(--blue)", fontWeight: 700, textDecoration: "none" }}>Book a free demo</Link>
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
+    </>
   );
 }
 

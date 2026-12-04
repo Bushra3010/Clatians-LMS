@@ -2,44 +2,43 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
-import ClatLogo from "../components/ClatLogo";
-import { AppIcon } from "../components/AppIcon";
+import { AppIcon, type IconName } from "../components/AppIcon";
 import { loginAction, type LoginState } from "../lib/session-actions";
 
 const initial: LoginState = {};
 
+const ROLES: { icon: IconName; label: string }[] = [
+  { icon: "graduation", label: "Student" },
+  { icon: "users", label: "Parent" },
+  { icon: "user", label: "Teacher" },
+];
+
 /**
- * One sign-in for everyone: students, teachers and admins sign in with their
- * own email and password, and each lands on their own home (app / teacher
- * panel / admin panel). No shared demo accounts are shown here.
- *
+ * The Login tab of the auth screen. One sign-in for everyone — students,
+ * parents, teachers and admins — and each lands on their own home.
  * `studentApp`: opened inside the Android student app — students only.
  */
-export default function LoginForm({ studentApp = false }: { studentApp?: boolean }) {
+export default function LoginForm({ studentApp = false, onRegister }: { studentApp?: boolean; onRegister: () => void }) {
   const [state, action, pending] = useActionState(loginAction, initial);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
 
   return (
-    <div style={{
-      minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20,
-      background: "radial-gradient(circle at 85% 10%, rgba(245,166,35,0.25), transparent 40%), linear-gradient(155deg,#0B1A3F 0%,#12307A 55%,#1D4ED8 100%)",
-    }}>
-      <div style={{ width: "100%", maxWidth: 410 }}>
-        {/* Brand */}
-        <div style={{ display: "flex", justifyContent: "center", marginBottom: 18 }}>
-          <div style={{ background: "white", borderRadius: 18, padding: "12px 26px", boxShadow: "0 10px 30px rgba(0,0,0,0.25)" }}>
-            <ClatLogo size="md" showTagline={true} />
-          </div>
-        </div>
-
-        {/* Card */}
-        <div style={{ background: "white", borderRadius: 22, padding: "28px 24px 24px", boxShadow: "0 18px 50px rgba(5,15,45,0.35)" }}>
-          <h1 style={{ margin: "0 0 4px", fontSize: 22, fontWeight: 800, color: "var(--ink)" }}>Sign in</h1>
-          <p style={{ margin: "0 0 22px", fontSize: 13.5, color: "var(--ink-soft)" }}>
-            {studentApp ? "Welcome back — continue your CLAT prep" : "Students, teachers and admins — use your own email and password."}
+    <>
+          <h1 style={{ margin: "0 0 4px", fontSize: 22, fontWeight: 800, color: "var(--ink)" }}>Welcome back</h1>
+          <p style={{ margin: "0 0 14px", fontSize: 13.5, color: "var(--ink-soft)" }}>
+            {studentApp ? "Continue your CLAT prep" : "One login for everyone — use the email and password of your account."}
           </p>
+          {!studentApp && (
+            <div style={{ display: "flex", gap: 8, marginBottom: 18 }}>
+              {ROLES.map((r) => (
+                <span key={r.label} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, background: "var(--blue-tint)", borderRadius: 12, padding: "9px 4px", fontSize: 12, fontWeight: 700, color: "var(--ink)" }}>
+                  <AppIcon name={r.icon} size={17} color="var(--blue)" />{r.label}
+                </span>
+              ))}
+            </div>
+          )}
 
           <form action={action}>
             <label htmlFor="login-email" style={labelStyle}>Email</label>
@@ -82,26 +81,24 @@ export default function LoginForm({ studentApp = false }: { studentApp?: boolean
 
           <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "18px 0 14px" }}>
             <div style={{ flex: 1, height: 1, background: "var(--line)" }} />
-            <span style={{ fontSize: 12, color: "var(--ink-mute)" }}>New here?</span>
+            <span style={{ fontSize: 12, color: "var(--ink-mute)" }}>Registration is for students only</span>
             <div style={{ flex: 1, height: 1, background: "var(--line)" }} />
           </div>
 
-          <Link href="/signup" style={{
+          <button type="button" onClick={onRegister} style={{ width: "100%", cursor: "pointer",
             display: "flex", alignItems: "center", justifyContent: "center", gap: 8, textDecoration: "none",
             background: "var(--blue-tint)", border: "1.5px solid #C9D8FF", borderRadius: 14,
             padding: 13, fontSize: 14, fontWeight: 700, color: "var(--blue)",
           }}>
-            <AppIcon name="graduation" size={17} color="var(--blue)" /> Create a free student account
-          </Link>
+            <AppIcon name="graduation" size={17} color="var(--blue)" /> New student? Register here
+          </button>
           {!studentApp && (
             <p style={{ margin: "12px 0 0", textAlign: "center", fontSize: 12.5, color: "var(--ink-mute)" }}>
               Prefer talking to us first?{" "}
               <Link href="/enquiry" style={{ color: "var(--blue)", fontWeight: 700, textDecoration: "none" }}>Book a free demo</Link>
             </p>
           )}
-        </div>
-      </div>
-    </div>
+    </>
   );
 }
 
