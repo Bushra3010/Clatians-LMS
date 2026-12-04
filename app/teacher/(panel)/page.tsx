@@ -123,7 +123,7 @@ export default async function TeacherDashboard() {
             <a href="/teacher/doubts" className="text-xs text-gold-700 hover:underline">Answer →</a>
           </div>
           <div className="space-y-3">
-            {recentDoubts.length === 0 && <p className="text-sm text-slate-400">No open doubts. All caught up. 🎉</p>}
+            {recentDoubts.length === 0 && <p className="text-sm text-slate-400">No open doubts. All caught up.</p>}
             {recentDoubts.map((d, i) => (
               <div key={i} className="border-b border-slate-100 pb-2 last:border-0">
                 <div className="text-sm text-slate-800 line-clamp-1">{d.body}</div>

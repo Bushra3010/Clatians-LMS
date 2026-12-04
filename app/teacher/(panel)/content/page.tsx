@@ -21,10 +21,10 @@ type Row = {
 type Course = { id: string; name: string };
 
 const typeLabel: Record<string, string> = {
-  video: "🎥 Video",
-  notes: "📄 Notes",
-  practice: "📝 Practice",
-  "current-affairs": "🗞 Current Affairs",
+  video: "Video",
+  notes: "Notes",
+  practice: "Practice",
+  "current-affairs": "Current Affairs",
 };
 
 const statusBadge: Record<string, string> = {

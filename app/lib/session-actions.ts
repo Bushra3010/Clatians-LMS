@@ -19,6 +19,18 @@ import { isStudentApp } from "./student-app";
 export type LoginState = { error?: string };
 
 /**
+ * Admins have their own login page (/admin/login); everyone else uses /login.
+ * Each page only lets its own people in.
+ */
+export type LoginScope = "admin" | "main";
+const scopeOf = (fd: FormData): LoginScope => (fd.get("scope") === "admin" ? "admin" : "main");
+function wrongDoor(role: string, scope: LoginScope): string | null {
+  if (scope === "admin" && role !== "admin") return "This login is for admins only. Students, parents and teachers, please use the main login.";
+  if (scope === "main" && role === "admin") return "Admins log in on the admin login page.";
+  return null;
+}
+
+/**
  * Common login for every role. Authenticates against the shared users table,
  * then routes the user to the area for their role.
  */
@@ -36,6 +48,8 @@ export async function loginAction(
   if (user.status === "suspended") {
     return { error: "This account is suspended. Contact your administrator." };
   }
+  const door = wrongDoor(user.role, scopeOf(formData));
+  if (door) return { error: door };
   if (user.role !== "student" && await isStudentApp()) {
     return { error: "This app is for students. Teachers and admins, please sign in on the website." };
   }
@@ -47,8 +61,9 @@ export async function loginAction(
 }
 
 export async function logoutAction() {
+  const user = await auth();
   await destroySession();
-  redirect("/login", RedirectType.replace);
+  redirect(user?.role === "admin" ? "/admin/login" : "/login", RedirectType.replace);
 }
 
 /** Email codes work once Resend is set up (and always in local development). */
@@ -65,18 +80,20 @@ export type CodeLoginState = { error?: string; step?: "verify"; email?: string; 
 export async function sendLoginCodeAction(_prev: CodeLoginState, formData: FormData): Promise<CodeLoginState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   if (!/^\S+@\S+\.\S+$/.test(email)) return { error: "Please enter a valid email address." };
-  return issueLoginCode(email);
+  return issueLoginCode(email, scopeOf(formData));
 }
 
-export async function resendLoginCodeAction(email: string): Promise<CodeLoginState> {
-  return issueLoginCode(String(email ?? "").trim().toLowerCase());
+export async function resendLoginCodeAction(email: string, scope: LoginScope = "main"): Promise<CodeLoginState> {
+  return issueLoginCode(String(email ?? "").trim().toLowerCase(), scope === "admin" ? "admin" : "main");
 }
 
-async function issueLoginCode(email: string): Promise<CodeLoginState> {
+async function issueLoginCode(email: string, scope: LoginScope): Promise<CodeLoginState> {
   if (!otpEnabled()) return { error: "Email codes aren't available yet — please log in with your password." };
   const user = await findUserByEmail(email);
-  if (!user) return { error: "No account with this email. New student? Tap Register below." };
+  if (!user) return { error: scope === "admin" ? "No admin account with this email." : "No account with this email. New student? Tap Register below." };
   if (user.status === "suspended") return { error: "This account is suspended. Contact your administrator." };
+  const door = wrongDoor(user.role, scope);
+  if (door) return { error: door };
   if (user.role !== "student" && await isStudentApp()) {
     return { error: "This app is for students. Teachers, parents and admins, please log in on the website." };
   }
@@ -119,6 +136,8 @@ export async function verifyLoginCodeAction(_prev: CodeLoginState, formData: For
   await db.prepare("DELETE FROM login_otps WHERE email = ?").run(email);
   const user = await findUserByEmail(email);
   if (!user || user.status === "suspended") return { error: "This account can't log in. Contact your administrator." };
+  const door = wrongDoor(user.role, scopeOf(formData));
+  if (door) return { error: door };
   await createSession(user.id);
   redirect(HOME_BY_ROLE[user.role as keyof typeof HOME_BY_ROLE] ?? "/", RedirectType.replace);
 }

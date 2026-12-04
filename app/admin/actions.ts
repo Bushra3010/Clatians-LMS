@@ -123,8 +123,16 @@ export async function editUserAction(formData: FormData) {
   const current = await db.prepare("SELECT role FROM users WHERE id = ?").get(userId) as { role: string } | undefined;
   if (!current || (current.role === "parent") !== (role === "parent")) return;
 
+  // Email is the login (codes are sent to it), so it must be valid and unused.
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  if (email) {
+    if (!/^\S+@\S+\.\S+$/.test(email)) return;
+    const taken = await findUserByEmail(email);
+    if (taken && taken.id !== userId) return;
+    await db.prepare("UPDATE users SET email = ? WHERE id = ?").run(email, userId);
+  }
   await db.prepare("UPDATE users SET name = ?, role = ? WHERE id = ?").run(name, role, userId);
-  await logAudit(admin, "Edited user", `${name} → ${role}`);
+  await logAudit(admin, "Edited user", `${name} → ${role}${email ? ` · ${email}` : ""}`);
   revalidatePath("/admin", "layout");
   revalidatePath("/admin");
 }

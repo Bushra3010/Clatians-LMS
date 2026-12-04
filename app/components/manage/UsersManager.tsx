@@ -167,6 +167,7 @@ export default async function UsersManager({ view }: { view: UsersView }) {
                         <form action={editUserAction} className="flex items-end gap-2">
                           <input type="hidden" name="userId" value={u.id} />
                           <input name="name" required defaultValue={u.name} className={inputCls + " !w-40"} aria-label="Name" />
+                          <input name="email" type="email" required defaultValue={u.email} className={inputCls + " !w-52"} aria-label="Email (login)" />
                           {u.role === "parent" ? <input type="hidden" name="role" value="parent" /> : (
                             <select name="role" defaultValue={u.role} className={inputCls + " !w-28"} aria-label="Role">
                               <option value="student">Student</option>

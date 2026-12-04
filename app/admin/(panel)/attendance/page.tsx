@@ -78,7 +78,7 @@ export default async function AdminAttendancePage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {low.length === 0 && <tr><td colSpan={5} className="px-5 py-6 text-center text-slate-400">Everyone is above {LOW}%. 🎉</td></tr>}
+              {low.length === 0 && <tr><td colSpan={5} className="px-5 py-6 text-center text-slate-400">Everyone is above {LOW}%.</td></tr>}
               {low.map((r) => {
                 const p = pct(r)!;
                 return (

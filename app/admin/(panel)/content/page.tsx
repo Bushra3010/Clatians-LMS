@@ -19,10 +19,10 @@ type Row = {
 };
 
 const typeLabel: Record<string, string> = {
-  video: "🎥 Video",
-  notes: "📄 Notes",
-  practice: "📝 Practice",
-  "current-affairs": "🗞 Current Affairs",
+  video: "Video",
+  notes: "Notes",
+  practice: "Practice",
+  "current-affairs": "Current Affairs",
 };
 
 const statusBadge: Record<string, string> = {
@@ -112,7 +112,7 @@ export default async function ContentPage() {
               {isUrl ? (
                 <a href={r.body.trim()} target="_blank" rel="noreferrer"
                   className="inline-flex items-center gap-1 mt-3 text-xs font-medium text-gold-700 hover:underline break-all">
-                  🔗 Open submitted link
+                  Open submitted link
                 </a>
               ) : hasBody && (
                 <details className="mt-3 border-t border-slate-100 pt-3">

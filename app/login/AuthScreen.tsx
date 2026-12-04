@@ -61,7 +61,6 @@ export default function AuthScreen({ initialTab = "login", studentApp = false, o
         </p>
         {!studentApp && (
           <p style={{ margin: "12px 0 0", display: "flex", justifyContent: "center", gap: 18, fontSize: 13, fontWeight: 700 }}>
-            <a href="/admin" style={{ color: "var(--blue)", textDecoration: "none" }}>Admin panel</a>
             <a href="/teacher" style={{ color: "var(--blue)", textDecoration: "none" }}>Teacher panel</a>
             <a href="/parent" style={{ color: "var(--blue)", textDecoration: "none" }}>Parent panel</a>
           </p>
@@ -73,13 +72,14 @@ export default function AuthScreen({ initialTab = "login", studentApp = false, o
 
 /* ---------------- Login ---------------- */
 
-function LoginPanel({ otp }: { otp: boolean }) {
-  if (!otp) return <PasswordLogin />;
+export function LoginPanel({ otp, scope = "main" }: { otp: boolean; scope?: "admin" | "main" }) {
+  if (!otp) return <PasswordLogin scope={scope} />;
   return (
     <CodeFlow
       send={sendLoginCodeAction}
       verify={verifyLoginCodeAction}
-      resend={resendLoginCodeAction}
+      resend={(email) => resendLoginCodeAction(email, scope)}
+      hidden={{ scope }}
       verifyLabel="Verify & login"
       fields={(email, setEmail) => (
         <input name="email" type="email" required autoComplete="email" inputMode="email" value={email}
@@ -91,13 +91,14 @@ function LoginPanel({ otp }: { otp: boolean }) {
 }
 
 /** Only used before email is set up on the live site. */
-function PasswordLogin() {
+function PasswordLogin({ scope }: { scope: "admin" | "main" }) {
   const [state, action, pending] = useActionState(loginAction, {} as LoginState);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const ready = /^\S+@\S+\.\S+$/.test(email.trim()) && password.length > 0;
   return (
     <form action={action} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <input type="hidden" name="scope" value={scope} />
       <input name="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Enter your email address" aria-label="Email address" style={inputStyle} />
       <input name="password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" aria-label="Password" style={inputStyle} />
       {state.error && <Note kind="error" text={state.error} />}
@@ -137,7 +138,7 @@ function RegisterPanel({ otp }: { otp: boolean }) {
 
 type Step = { error?: string; step?: "verify"; email?: string; info?: string };
 
-function CodeFlow({ send, verify, resend, fields, canSend, verifyLabel, sendLabel = "Continue" }: {
+function CodeFlow({ send, verify, resend, fields, canSend, verifyLabel, sendLabel = "Continue", hidden = {} }: {
   send: (prev: Step, fd: FormData) => Promise<Step>;
   verify: (prev: Step, fd: FormData) => Promise<Step>;
   resend: (email: string) => Promise<Step>;
@@ -145,7 +146,10 @@ function CodeFlow({ send, verify, resend, fields, canSend, verifyLabel, sendLabe
   canSend: (email: string) => boolean;
   verifyLabel: string;
   sendLabel?: string;
+  /** Extra hidden fields sent with both steps (e.g. which login page). */
+  hidden?: Record<string, string>;
 }) {
+  const extra = Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />);
   const [sent, sendCode, sending] = useActionState(send, {} as Step);
   const [check, verifyCode, verifying] = useActionState(verify, {} as Step);
   const [email, setEmail] = useState("");
@@ -183,6 +187,7 @@ function CodeFlow({ send, verify, resend, fields, canSend, verifyLabel, sendLabe
     const err = editing ? undefined : sent.error ?? (check.step ? undefined : check.error);
     return (
       <form action={(fd) => { setEditing(false); setResent(null); setCode(""); sendCode(fd); }} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        {extra}
         {fields(email, setEmail)}
         {err && <Note kind="error" text={err} />}
         <SubmitBtn ready={canSend(email)} busy={sending} label={sendLabel} busyLabel="Sending code…" />
@@ -195,6 +200,7 @@ function CodeFlow({ send, verify, resend, fields, canSend, verifyLabel, sendLabe
   return (
     <form action={verifyCode} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <input type="hidden" name="email" value={sentTo} />
+      {extra}
       <p style={{ margin: 0, fontSize: 14, color: "#4B5468", lineHeight: 1.5 }}>
         Enter the 6-digit code sent to <b style={{ color: "#141B2D" }}>{sentTo}</b>
       </p>

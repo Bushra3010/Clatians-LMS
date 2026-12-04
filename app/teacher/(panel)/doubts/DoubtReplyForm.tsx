@@ -48,7 +48,7 @@ export default function DoubtReplyForm({ doubtId }: { doubtId: string }) {
           {busy ? "Sending…" : "Reply"}
         </button>
       </div>
-      {err && <p className="mt-1 text-xs text-amber-700">⚠️ {err}</p>}
+      {err && <p className="mt-1 text-xs text-amber-700">{err}</p>}
     </div>
   );
 }

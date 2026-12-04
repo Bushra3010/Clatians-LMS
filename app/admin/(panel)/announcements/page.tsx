@@ -46,7 +46,7 @@ export default async function AdminAnnouncementsPage() {
           </label>
           <button className="rounded-lg bg-gold-600 hover:bg-gold-700 text-white text-sm font-medium py-2 px-5">Send announcement</button>
           <p className="text-xs text-slate-400">
-            🧪 Delivered in-app. Email / SMS / WhatsApp / push would fan out from here once a provider is connected.
+            Delivered in-app. Email / SMS / WhatsApp / push would fan out from here once a provider is connected.
           </p>
         </form>
       </section>

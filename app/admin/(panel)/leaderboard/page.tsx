@@ -2,7 +2,7 @@ import { computeLeaderboard } from "@/app/lib/engagement";
 
 export const dynamic = "force-dynamic";
 
-const medal = (rank: number) => (rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : `#${rank}`);
+const medal = (rank: number) => `#${rank}`;
 
 export default async function AdminLeaderboardPage() {
   const board = await computeLeaderboard();

@@ -43,7 +43,7 @@ export default function CurrentAffairsGenerator({ courses }: { courses: Course[]
   return (
     <section className="rounded-xl bg-white border border-slate-200 p-6 mb-6">
       <div className="flex items-center gap-2 mb-1">
-        <span>⚡</span>
+        
         <h2 className="text-sm font-semibold text-slate-900">Generate a Current Affairs digest with AI</h2>
       </div>
       <p className="text-xs text-slate-500 mb-4">
@@ -66,10 +66,10 @@ export default function CurrentAffairsGenerator({ courses }: { courses: Course[]
           className="shrink-0 rounded-lg text-white text-sm font-medium py-2 px-4 disabled:opacity-60 self-start"
           style={{ background: "#3D2411" }}
         >
-          {busy ? "Drafting…" : "⚡ Generate digest"}
+          {busy ? "Drafting…" : "Generate digest"}
         </button>
       </div>
-      {err && <p className="mt-2 text-xs text-amber-700">⚠️ {err}</p>}
+      {err && <p className="mt-2 text-xs text-amber-700">{err}</p>}
 
       {generated && (
         <form action={createContentAction} className="mt-5 border-t border-slate-100 pt-4 space-y-3">
@@ -94,7 +94,7 @@ export default function CurrentAffairsGenerator({ courses }: { courses: Course[]
             <textarea name="body" required value={body} onChange={(e) => setBody(e.target.value)} rows={12} className={inputCls + " resize-y font-mono text-xs leading-relaxed"} />
           </label>
           <p className="text-[11px] text-amber-700">
-            ⚠️ AI can get dates, names and figures wrong — verify every fact before submitting. This goes to an admin for approval.
+            AI can get dates, names and figures wrong — verify every fact before submitting. This goes to an admin for approval.
           </p>
           <button className="rounded-lg bg-gold-600 hover:bg-gold-700 text-white text-sm font-medium py-2 px-5">
             Submit for approval

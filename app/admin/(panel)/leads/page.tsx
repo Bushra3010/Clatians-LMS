@@ -80,11 +80,11 @@ export default async function AdminLeadsPage() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className={`rounded px-2 py-0.5 text-xs font-medium ${statusStyle[l.status]}`}>{statusLabel[l.status]}</span>
                   {l.interest && <span className="text-xs text-slate-400">{l.interest}</span>}
-                  {l.referrer && <span className="rounded bg-pink-50 text-pink-700 px-2 py-0.5 text-xs font-medium">🎁 {l.referrer}</span>}
+                  {l.referrer && <span className="rounded bg-pink-50 text-pink-700 px-2 py-0.5 text-xs font-medium">{l.referrer}</span>}
                 </div>
                 <h3 className="text-sm font-semibold text-slate-900 mt-1">{l.name}</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  📞 {l.phone}{l.email ? ` · ✉ ${l.email}` : ""}{l.demo_date ? ` · 🎟 demo ${l.demo_date}` : ""}
+                  {l.phone}{l.email ? ` · ${l.email}` : ""}{l.demo_date ? ` · demo ${l.demo_date}` : ""}
                 </p>
                 {l.message && <p className="text-sm text-slate-600 mt-2">“{l.message}”</p>}
                 <p className="text-xs text-slate-400 mt-2">Enquired {fmt(l.created_at)}</p>
@@ -117,7 +117,7 @@ export default async function AdminLeadsPage() {
 
             {/* Convert to student account */}
             <details className="mt-2 border-t border-slate-100 pt-3">
-              <summary className="text-xs font-medium text-green-700 cursor-pointer">🎓 Convert to student</summary>
+              <summary className="text-xs font-medium text-green-700 cursor-pointer">Convert to student</summary>
               <form action={convertLeadAction} className="mt-3 grid grid-cols-1 sm:grid-cols-[2fr_1.5fr_2fr_auto] gap-2 items-end">
                 <input type="hidden" name="leadId" value={l.id} />
                 <label className="block"><span className="block text-xs font-medium text-slate-600 mb-1">Login email</span>

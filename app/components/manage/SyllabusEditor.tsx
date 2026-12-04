@@ -50,11 +50,11 @@ function TopicFields({ topic, tests }: { topic?: Topic; tests: TestOpt[] }) {
         <input name="title" required defaultValue={topic?.title} className={inputCls} placeholder="e.g. Negligence" />
       </label>
       <label className="block">
-        <span className="block text-xs font-medium text-slate-600 mb-1">🎥 Video link (YouTube / MP4)</span>
+        <span className="block text-xs font-medium text-slate-600 mb-1">Video link (YouTube / MP4)</span>
         <input name="videoUrl" defaultValue={topic?.video_url} className={inputCls} placeholder="https://youtu.be/…" />
       </label>
       <div className="block">
-        <span className="block text-xs font-medium text-slate-600 mb-1">📎 Notes PDF — paste a link or upload (optional)</span>
+        <span className="block text-xs font-medium text-slate-600 mb-1">Notes PDF — paste a link or upload (optional)</span>
         <input name="notesUrl" defaultValue={topic?.notes_url} className={inputCls} placeholder="https://…/notes.pdf" />
         <div className="mt-2">
           <FileUploadField name="notesFileUrl" accept=".pdf,.doc,.docx,.ppt,.pptx,image/*" hint="An uploaded file replaces the link above." />
@@ -68,11 +68,11 @@ function TopicFields({ topic, tests }: { topic?: Topic; tests: TestOpt[] }) {
         </label>
       </div>
       <label className="block sm:col-span-2">
-        <span className="block text-xs font-medium text-slate-600 mb-1">📄 Notes (shown in the app)</span>
+        <span className="block text-xs font-medium text-slate-600 mb-1">Notes (shown in the app)</span>
         <textarea name="body" rows={4} defaultValue={topic?.body} className={inputCls} placeholder="Key points, definitions, examples…" />
       </label>
       <label className="block">
-        <span className="block text-xs font-medium text-slate-600 mb-1">📝 Add a topic test (a topic can have several)</span>
+        <span className="block text-xs font-medium text-slate-600 mb-1">Add a topic test (a topic can have several)</span>
         <select name="testId" defaultValue="" className={inputCls}>
           <option value="">— don&apos;t add a test —</option>
           {tests.map((t) => (
@@ -263,9 +263,9 @@ export default async function SyllabusEditor({ courseId, backHref, backLabel, ca
                           <span className="text-sm text-slate-700 min-w-0">
                             <span className="font-medium">{l.title}</span>
                             <span className="ml-2 text-xs">
-                              <span className={l.video_url ? "text-green-700" : "text-slate-300"}>🎥 video</span>{" · "}
-                              <span className={l.body || l.notes_url ? "text-green-700" : "text-slate-300"}>📄 notes</span>{" · "}
-                              <span className={testsOfTopic(l.id).length ? "text-green-700" : "text-slate-300"}>📝 {testsOfTopic(l.id).length || ""} {testsOfTopic(l.id).length === 1 ? "test" : "tests"}</span>
+                              <span className={l.video_url ? "text-green-700" : "text-slate-300"}>video</span>{" · "}
+                              <span className={l.body || l.notes_url ? "text-green-700" : "text-slate-300"}>notes</span>{" · "}
+                              <span className={testsOfTopic(l.id).length ? "text-green-700" : "text-slate-300"}>{testsOfTopic(l.id).length || ""} {testsOfTopic(l.id).length === 1 ? "test" : "tests"}</span>
                               {l.is_free ? <span className="text-slate-400"> · free preview</span> : null}
                               {l.notes_url ? <span className="text-slate-400"> · {l.notes_download ? "downloadable" : "view in app only"}</span> : null}
                             </span>

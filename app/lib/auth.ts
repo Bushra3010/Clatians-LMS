@@ -90,9 +90,12 @@ export async function requireRole(roles: Role[]): Promise<User> {
   return user;
 }
 
-/** Convenience guard for admin-only areas. */
+/** Guard for the admin panel: signed-out visitors go to the admin's own login page. */
 export async function requireAdmin(): Promise<User> {
-  return requireRole(["admin"]);
+  const user = await auth();
+  if (!user) redirect("/admin/login");
+  if (user.role !== "admin") redirect(HOME_BY_ROLE[user.role] ?? "/");
+  return user;
 }
 
 export async function findUserByEmail(email: string) {
