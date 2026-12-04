@@ -136,7 +136,7 @@ function RegisterPanel({ otp }: { otp: boolean }) {
 
 /* ---------------- Shared: email → code ---------------- */
 
-type Step = { error?: string; step?: "verify"; email?: string; info?: string };
+type Step = { error?: string; step?: "verify"; email?: string; info?: string; done?: string };
 
 function CodeFlow({ send, verify, resend, fields, canSend, verifyLabel, sendLabel = "Continue", hidden = {} }: {
   send: (prev: Step, fd: FormData) => Promise<Step>;
@@ -158,6 +158,27 @@ function CodeFlow({ send, verify, resend, fields, canSend, verifyLabel, sendLabe
   const [resending, setResending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [code, setCode] = useState("");
+
+  // Signed in: load the user's home with a full page load.
+  const done = check.done ?? sent.done;
+  useEffect(() => {
+    if (done) window.location.replace(done);
+  }, [done]);
+
+  // If the server doesn't answer, say so instead of spinning forever.
+  const [slow, setSlow] = useState(false);
+  const busyNow = verifying || sending;
+  useEffect(() => {
+    if (!busyNow) return;
+    const t = setTimeout(() => setSlow(true), 20_000);
+    return () => { clearTimeout(t); setSlow(false); };
+  }, [busyNow]);
+  const slowNote = slow && busyNow ? (
+    <p role="alert" style={{ margin: 0, fontSize: 13, color: "var(--error-text)", background: "var(--error)", borderRadius: 10, padding: "10px 12px" }}>
+      This is taking too long. Check your internet, then{" "}
+      <button type="button" onClick={() => window.location.reload()} style={{ ...linkBtn, color: "var(--error-text)", textDecoration: "underline" }}>reload the page</button> and try again.
+    </p>
+  ) : null;
 
   const sentTo = sent.email ?? check.email ?? "";
   const onVerify = !editing && (sent.step === "verify" || check.step === "verify") && !!sentTo;
@@ -190,7 +211,8 @@ function CodeFlow({ send, verify, resend, fields, canSend, verifyLabel, sendLabe
         {extra}
         {fields(email, setEmail)}
         {err && <Note kind="error" text={err} />}
-        <SubmitBtn ready={canSend(email)} busy={sending} label={sendLabel} busyLabel="Sending code…" />
+        {slowNote}
+        <SubmitBtn ready={canSend(email)} busy={sending || !!done} label={sendLabel} busyLabel={done ? "Opening…" : "Sending code…"} />
       </form>
     );
   }
@@ -206,7 +228,8 @@ function CodeFlow({ send, verify, resend, fields, canSend, verifyLabel, sendLabe
       </p>
       <CodeBoxes value={code} onChange={setCode} />
       {err ? <Note kind="error" text={err} /> : info ? <Note kind="info" text={`${info} Check spam too.`} /> : null}
-      <SubmitBtn ready={code.length === 6} busy={verifying} label={verifyLabel} busyLabel="Verifying…" />
+      {slowNote}
+      <SubmitBtn ready={code.length === 6} busy={verifying || !!done} label={verifyLabel} busyLabel={done ? "Opening…" : "Verifying…"} />
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5 }}>
         <button type="button" onClick={() => { setEditing(true); setResent(null); setCode(""); }} style={linkBtn}>Change email</button>
         <button type="button" onClick={doResend} disabled={resending || cooldown > 0} style={{ ...linkBtn, color: cooldown > 0 ? "#9AA1B1" : "var(--blue)" }}>

@@ -71,7 +71,7 @@ function otpEnabled(): boolean {
   return emailConfigured() || process.env.NODE_ENV !== "production";
 }
 
-export type CodeLoginState = { error?: string; step?: "verify"; email?: string; info?: string };
+export type CodeLoginState = { error?: string; step?: "verify"; email?: string; info?: string; /** Signed in — the page loads this address. */ done?: string };
 
 /**
  * Login with an email code, step 1 — for every role. Checks the account and
@@ -139,10 +139,11 @@ export async function verifyLoginCodeAction(_prev: CodeLoginState, formData: For
   const door = wrongDoor(user.role, scopeOf(formData));
   if (door) return { error: door };
   await createSession(user.id);
-  redirect(HOME_BY_ROLE[user.role as keyof typeof HOME_BY_ROLE] ?? "/", RedirectType.replace);
+  // The page does a full load of this address (sturdier than an in-page redirect).
+  return { done: HOME_BY_ROLE[user.role as keyof typeof HOME_BY_ROLE] ?? "/" };
 }
 
-export type SignupState = { error?: string; step?: "verify"; email?: string; info?: string };
+export type SignupState = { error?: string; step?: "verify"; email?: string; info?: string; /** Signed in — the page loads this address. */ done?: string };
 
 const OTP_TTL_MS = 10 * 60_000;
 const OTP_RESEND_MS = 60_000;
@@ -259,7 +260,7 @@ async function createStudent(email: string, name: string, passwordHash: string):
   await notifyMany(admins, "info", "New student signup", `${name} (${email}) just created an account.`);
 
   await createSession(id);
-  redirect("/", RedirectType.replace);
+  return { done: "/" };
 }
 
 /** Self-service password change for the signed-in user (any role). */
