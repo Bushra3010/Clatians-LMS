@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { db, newId } from "./db";
 import { requireRole } from "./auth";
+import { knowledgeContext, studentCourseIds } from "./knowledge";
 import { runTutor, generateQuestions, generatePractice, generateVocab, explainAnswer, coachStudy, draftDoubtAnswer, generateCurrentAffairs, aiConfigured, type ChatMsg, type Role, type PracticeMCQ, type VocabWord } from "./ai";
 
 // NOTE: no `export type {...}` here — this Next version's server-actions loader
@@ -52,7 +53,10 @@ export async function askTutorAction(threadId: string | null, userText: string):
 
   let reply: string;
   try {
-    reply = await runTutor(history, user.role as Role, profile);
+    // Answer from the CLATians knowledge base (the student's batches + all-course notes).
+    const recent = history.filter((m) => m.role === "user").slice(-3).map((m) => m.content).join(" ");
+    const kb = await knowledgeContext(recent || text, { courseIds: user.role === "student" ? await studentCourseIds(user.id) : undefined });
+    reply = await runTutor(history, user.role as Role, profile, kb);
   } catch (err) {
     console.error("AI tutor error:", err);
     reply = "Sorry — I hit a problem generating a response. Please try again in a moment.";
@@ -140,13 +144,14 @@ export async function generateQuestionsAction(input: GenerateInput): Promise<Gen
   if (!testId || !topic) return { ok: false, added: 0, error: "Please enter a topic first." };
 
   // Ownership: teachers can only extend their own tests.
-  const test = (await db.prepare("SELECT id, created_by FROM tests WHERE id = ?").get(testId)) as
-    | { id: string; created_by: string | null }
+  const test = (await db.prepare("SELECT id, created_by, course_id FROM tests WHERE id = ?").get(testId)) as
+    | { id: string; created_by: string | null; course_id: string | null }
     | undefined;
   if (!test) return { ok: false, added: 0, error: "That test no longer exists." };
   if (user.role !== "admin" && test.created_by !== user.id) return { ok: false, added: 0, error: "You can only add to your own tests." };
 
-  const { questions, error } = await generateQuestions(topic, count, subject, difficulty);
+  const kb = await knowledgeContext(`${topic} ${subject}`, { courseIds: test.course_id ? [test.course_id] : undefined, subject });
+  const { questions, error } = await generateQuestions(topic, count, subject, difficulty, kb);
   if (error) return { ok: false, added: 0, error };
   if (questions.length === 0) return { ok: false, added: 0, error: "No questions were generated — try again." };
 
@@ -198,6 +203,9 @@ export async function explainAnswerAction(input: { questionId: string; chosen: s
     if (!attempted) return { ok: false, error: "Explanations are available after you submit the test." };
   }
 
+  const kbExplain = await knowledgeContext(`${q.subject} ${q.text}`, {
+    courseIds: user.role === "student" ? await studentCourseIds(user.id) : undefined, subject: q.subject,
+  });
   const { text, error } = await explainAnswer({
     subject: q.subject,
     text: q.text,
@@ -207,7 +215,7 @@ export async function explainAnswerAction(input: { questionId: string; chosen: s
     d: q.opt_d,
     correct: q.correct,
     chosen,
-  });
+  }, kbExplain);
   if (error) return { ok: false, error };
   return { ok: true, text };
 }
@@ -272,12 +280,13 @@ export async function draftDoubtAnswerAction(doubtId: string): Promise<ExplainOu
   const id = String(doubtId ?? "");
   if (!id) return { ok: false, error: "Missing doubt." };
 
-  const doubt = (await db.prepare("SELECT subject, body FROM doubts WHERE id = ?").get(id)) as
-    | { subject: string; body: string }
+  const doubt = (await db.prepare("SELECT subject, body, course_id FROM doubts WHERE id = ?").get(id)) as
+    | { subject: string; body: string; course_id: string | null }
     | undefined;
   if (!doubt) return { ok: false, error: "That doubt no longer exists." };
 
-  const { text, error } = await draftDoubtAnswer({ subject: doubt.subject, body: doubt.body });
+  const kb = await knowledgeContext(`${doubt.subject} ${doubt.body}`, { courseIds: doubt.course_id ? [doubt.course_id] : undefined, subject: doubt.subject });
+  const { text, error } = await draftDoubtAnswer({ subject: doubt.subject, body: doubt.body }, kb);
   if (error) return { ok: false, error };
   return { ok: true, text };
 }
@@ -296,7 +305,7 @@ export async function generateCurrentAffairsAction(input: string): Promise<Diges
   const topic = String(input ?? "").trim().slice(0, 2000);
   if (!topic) return { ok: false, error: "Enter a topic or paste some notes first." };
 
-  const { title, body, error } = await generateCurrentAffairs(topic);
+  const { title, body, error } = await generateCurrentAffairs(topic, await knowledgeContext(topic));
   if (error) return { ok: false, error };
   return { ok: true, title, body };
 }
@@ -313,7 +322,7 @@ export async function generatePracticeAction(input: {
   difficulty: string;
   count: number;
 }): Promise<PracticeOutcome> {
-  await requireRole(["student", "teacher", "admin"]);
+  const user = await requireRole(["student", "teacher", "admin"]);
   if (!aiConfigured()) return { ok: false, error: "The AI Tutor isn't switched on — an admin needs to set GEMINI_API_KEY." };
 
   const topic = String(input.topic ?? "").trim().slice(0, 300);
@@ -322,7 +331,8 @@ export async function generatePracticeAction(input: {
   const count = Math.min(10, Math.max(3, Math.round(Number(input.count) || 5)));
   if (!topic) return { ok: false, error: "Enter a topic to practise first." };
 
-  const { questions, error } = await generatePractice(topic, count, subject, difficulty);
+  const kb = await knowledgeContext(`${topic} ${subject}`, { courseIds: user.role === "student" ? await studentCourseIds(user.id) : undefined, subject });
+  const { questions, error } = await generatePractice(topic, count, subject, difficulty, kb);
   if (error) return { ok: false, error };
   return { ok: true, questions };
 }
@@ -372,7 +382,7 @@ export async function generateVocabAction(input: { theme: string; count: number 
   const theme = String(input.theme ?? "").trim().slice(0, 200);
   const count = Math.min(10, Math.max(4, Math.round(Number(input.count) || 6)));
 
-  const { words, error } = await generateVocab(theme, count);
+  const { words, error } = await generateVocab(theme, count, await knowledgeContext(`vocabulary ${theme} English`, { subject: "English Language" }));
   if (error) return { ok: false, error };
   return { ok: true, words };
 }

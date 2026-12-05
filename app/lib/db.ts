@@ -183,6 +183,23 @@ const SCHEMA = `
   ALTER TABLE courses ADD COLUMN IF NOT EXISTS testimonial TEXT NOT NULL DEFAULT '{}';
   ALTER TABLE courses ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
   CREATE UNIQUE INDEX IF NOT EXISTS courses_slug_key ON courses (slug) WHERE slug IS NOT NULL;
+  -- AI knowledge base: the admin's own notes, filed by course and CLAT subject.
+  -- Every AI feature searches it (full-text) and answers from it first.
+  CREATE TABLE IF NOT EXISTS kb_docs (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, course_id TEXT REFERENCES courses(id) ON DELETE SET NULL,
+    subject TEXT NOT NULL DEFAULT '', topic TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'active', created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW}, updated_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE TABLE IF NOT EXISTS kb_chunks (
+    id TEXT PRIMARY KEY, doc_id TEXT NOT NULL REFERENCES kb_docs(id) ON DELETE CASCADE,
+    idx INTEGER NOT NULL DEFAULT 0, content TEXT NOT NULL,
+    tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', content)) STORED
+  );
+  CREATE INDEX IF NOT EXISTS kb_chunks_tsv ON kb_chunks USING GIN (tsv);
+  -- Meaning vector (JSON array) from Gemini embeddings; '' until the AI key is set.
+  ALTER TABLE kb_chunks ADD COLUMN IF NOT EXISTS embedding TEXT NOT NULL DEFAULT '';
+  CREATE INDEX IF NOT EXISTS kb_chunks_doc ON kb_chunks (doc_id);
   -- The course a student has picked in the app (before or without buying it);
   -- it heads their home screen. Enrolled courses take precedence.
   ALTER TABLE users ADD COLUMN IF NOT EXISTS selected_course_id TEXT REFERENCES courses(id) ON DELETE SET NULL;

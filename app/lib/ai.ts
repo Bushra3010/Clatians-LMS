@@ -30,6 +30,35 @@ function ai(): GoogleGenAI {
   return global.__genai;
 }
 
+/** Add the CLATians knowledge-base block (see knowledge.ts) to a system prompt. */
+const withKb = (system: string, kb?: string) => (kb ? `${system}\n\n${kb}` : system);
+
+/**
+ * Meaning vectors for the knowledge base ("does this passage answer this
+ * question?", even with different words). Returns null when AI is off or the
+ * call fails — callers fall back to word search.
+ */
+export async function embedTexts(texts: string[], task: "RETRIEVAL_DOCUMENT" | "RETRIEVAL_QUERY"): Promise<number[][] | null> {
+  if (!aiConfigured() || !texts.length) return null;
+  try {
+    const out: number[][] = [];
+    for (let i = 0; i < texts.length; i += 90) {
+      const res = await ai().models.embedContent({
+        model: "gemini-embedding-001",
+        contents: texts.slice(i, i + 90).map((t) => t.slice(0, 8000)),
+        config: { taskType: task, outputDimensionality: 768 },
+      });
+      const vecs = (res.embeddings ?? []).map((e) => e.values ?? []);
+      if (vecs.length !== Math.min(90, texts.length - i)) return null;
+      out.push(...vecs);
+    }
+    return out;
+  } catch (e) {
+    console.error("embedding failed", e);
+    return null;
+  }
+}
+
 export type ChatMsg = { role: "user" | "assistant"; content: string };
 export type Role = "student" | "teacher" | "admin";
 
@@ -55,8 +84,8 @@ Ground rules:
  * learner-performance summary the tutor uses to tailor its help. Returns the
  * assistant's reply text.
  */
-export async function runTutor(history: ChatMsg[], role: Role, profile?: string | null): Promise<string> {
-  const system = profile ? `${tutorSystem(role)}\n\n${profile}` : tutorSystem(role);
+export async function runTutor(history: ChatMsg[], role: Role, profile?: string | null, kb?: string): Promise<string> {
+  const system = withKb(profile ? `${tutorSystem(role)}\n\n${profile}` : tutorSystem(role), kb);
   const res = await ai().models.generateContent({
     model: MODEL,
     config: {
@@ -118,7 +147,8 @@ export async function generateQuestions(
   topic: string,
   count: number,
   subject: string,
-  difficulty: string
+  difficulty: string,
+  kb?: string
 ): Promise<GenerateResult> {
   const sub = subject.trim() || "mixed CLAT sections";
   const prompt = `Create ${count} original CLAT UG multiple-choice questions on: "${topic}".
@@ -133,8 +163,8 @@ Rules:
     const res = await ai().models.generateContent({
       model: MODEL,
       config: {
-        systemInstruction:
-          "You are a senior CLAT question setter. You produce accurate, exam-realistic MCQs with a single defensible correct answer.",
+        systemInstruction: withKb(
+          "You are a senior CLAT question setter. You produce accurate, exam-realistic MCQs with a single defensible correct answer.", kb),
         maxOutputTokens: 8192,
         temperature: 0.8,
         responseMimeType: "application/json",
@@ -197,7 +227,7 @@ export async function explainAnswer(q: {
   d: string;
   correct: string;
   chosen: string | null;
-}): Promise<ExplainResult> {
+}, kb?: string): Promise<ExplainResult> {
   const chosenLine = q.chosen
     ? `The student chose option ${q.chosen.toUpperCase()}${q.chosen === q.correct ? " (correct)" : " (incorrect)"}.`
     : "The student did not attempt this question.";
@@ -223,8 +253,8 @@ Plain text and simple Markdown only — no LaTeX. Be encouraging and concise.`;
     const res = await ai().models.generateContent({
       model: MODEL,
       config: {
-        systemInstruction:
-          "You are the CLAT AI Tutor — an expert, encouraging mentor. Explain answers clearly, using the principle-application method for Legal Reasoning. Never invent facts.",
+        systemInstruction: withKb(
+          "You are the CLAT AI Tutor — an expert, encouraging mentor. Explain answers clearly, using the principle-application method for Legal Reasoning. Never invent facts.", kb),
         maxOutputTokens: 1024,
         temperature: 0.5,
       },
@@ -297,7 +327,7 @@ Keep it under ~180 words. Use short "## " headings and bullets. Be specific and 
  * teacher reviews and edits before sending — this is a first draft, not a
  * final answer.
  */
-export async function draftDoubtAnswer(doubt: { subject: string; body: string }): Promise<ExplainResult> {
+export async function draftDoubtAnswer(doubt: { subject: string; body: string }, kb?: string): Promise<ExplainResult> {
   const prompt = `A CLAT UG student raised this doubt${doubt.subject ? ` (section: ${doubt.subject})` : ""}:
 "${doubt.body}"
 
@@ -310,8 +340,8 @@ Draft a reply a CLAT faculty member could send, in a warm, direct teacher's voic
     const res = await ai().models.generateContent({
       model: MODEL,
       config: {
-        systemInstruction:
-          "You are an experienced CLAT faculty member drafting a reply to a student's doubt. Be accurate, clear, and encouraging. Never invent facts.",
+        systemInstruction: withKb(
+          "You are an experienced CLAT faculty member drafting a reply to a student's doubt. Be accurate, clear, and encouraging. Never invent facts.", kb),
         maxOutputTokens: 800,
         temperature: 0.5,
       },
@@ -347,7 +377,8 @@ export async function generatePractice(
   topic: string,
   count: number,
   subject: string,
-  difficulty: string
+  difficulty: string,
+  kb?: string
 ): Promise<PracticeResult> {
   const sub = subject.trim() || "mixed CLAT sections";
   const prompt = `Create ${count} original CLAT UG multiple-choice questions on: "${topic}".
@@ -362,8 +393,8 @@ Rules:
     const res = await ai().models.generateContent({
       model: MODEL,
       config: {
-        systemInstruction:
-          "You are a senior CLAT question setter. You produce accurate, exam-realistic MCQs with a single defensible correct answer and a clear short explanation.",
+        systemInstruction: withKb(
+          "You are a senior CLAT question setter. You produce accurate, exam-realistic MCQs with a single defensible correct answer and a clear short explanation.", kb),
         maxOutputTokens: 8192,
         temperature: 0.8,
         responseMimeType: "application/json",
@@ -420,7 +451,7 @@ export type DigestResult = { title: string; body: string; error?: string };
  * raw notes. The model structures/expands what it's given — it is instructed
  * NOT to fabricate specific dates/case names, since it can't know live news.
  */
-export async function generateCurrentAffairs(input: string): Promise<DigestResult> {
+export async function generateCurrentAffairs(input: string, kb?: string): Promise<DigestResult> {
   const prompt = `A CLAT faculty member wants a Current Affairs digest for students, based on this topic or set of notes:
 "${input}"
 
@@ -435,8 +466,8 @@ Return JSON with a concise "title" and the digest as Markdown in "body".`;
     const res = await ai().models.generateContent({
       model: MODEL,
       config: {
-        systemInstruction:
-          "You are a CLAT current-affairs editor. You write accurate, exam-focused digests and never fabricate specific facts, dates, or case names.",
+        systemInstruction: withKb(
+          "You are a CLAT current-affairs editor. You write accurate, exam-focused digests and never fabricate specific facts, dates, or case names.", kb),
         maxOutputTokens: 4096,
         temperature: 0.6,
         responseMimeType: "application/json",
@@ -468,7 +499,7 @@ export type VocabWord = { word: string; meaning: string; example: string };
 export type VocabGenResult = { words: VocabWord[]; error?: string };
 
 /** Generate CLAT English vocabulary flashcards (word, meaning, example). */
-export async function generateVocab(theme: string, count: number): Promise<VocabGenResult> {
+export async function generateVocab(theme: string, count: number, kb?: string): Promise<VocabGenResult> {
   const focus = theme.trim()
     ? `Focus on: "${theme.trim()}".`
     : "Mix moderately hard, CLAT-relevant words, including some legal/formal register.";
@@ -480,7 +511,7 @@ Avoid extremely obscure words — prefer words that realistically appear in CLAT
     const res = await ai().models.generateContent({
       model: MODEL,
       config: {
-        systemInstruction: "You are a CLAT English coach building vocabulary flashcards. Be accurate and natural.",
+        systemInstruction: withKb("You are a CLAT English coach building vocabulary flashcards. Be accurate and natural.", kb),
         maxOutputTokens: 2048,
         temperature: 0.7,
         responseMimeType: "application/json",
