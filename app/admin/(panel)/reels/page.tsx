@@ -22,6 +22,34 @@ export default async function AdminReelsPage() {
         <p className="text-sm text-slate-500">Short videos in the student app&apos;s Reels tab · {shown} showing · {reels.length - shown} hidden</p>
       </header>
 
+      {/* Step-by-step for the CLATians team */}
+      {!ig.connected && (
+        <section className="rounded-xl border border-blue-200 bg-blue-50/60 p-5">
+          <h2 className="font-semibold text-slate-900">Connect @clatians in 4 steps (one time, ~5 minutes)</h2>
+          <p className="text-sm text-slate-600 mt-1">You need: the <b>@clatians Instagram login</b> and any <b>Facebook account</b> of the team (for Meta&apos;s developer site).</p>
+          <ol className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { t: "Make @clatians a professional account", d: <>Instagram app → Profile → ☰ menu → <b>Settings</b> → <b>Account type and tools</b> → <b>Switch to professional account</b> → Business or Creator. Skip if already done.</> },
+              { t: "Create the Meta app", d: <>Open <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener noreferrer" className="text-blue-600 font-semibold underline">developers.facebook.com/apps</a> → <b>Create App</b> → name it <b>CLATians Reels</b> → choose the <b>Instagram</b> use case (“Manage messaging &amp; content on Instagram”) → Create.</> },
+              { t: "Generate the token", d: <>In the app: <b>Instagram</b> → <b>API setup with Instagram login</b> → <b>Generate access tokens</b> → <b>Add account</b> → log in as <b>@clatians</b> → Allow → <b>Generate token</b> → copy it.</> },
+              { t: "Paste it here", d: <>Paste the token in the <b>Instagram access token</b> box below and click <b>Connect Instagram</b>. The latest reels appear within a minute; new ones every 30 minutes.</> },
+            ].map((x, i) => (
+              <li key={x.t} className="rounded-lg bg-white border border-blue-100 p-4">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-white text-sm font-bold">{i + 1}</span>
+                <p className="mt-2 text-sm font-semibold text-slate-900">{x.t}</p>
+                <p className="mt-1 text-xs text-slate-600 leading-relaxed">{x.d}</p>
+              </li>
+            ))}
+          </ol>
+          <ul className="mt-4 text-xs text-slate-600 space-y-1 list-disc pl-5">
+            <li>The token renews itself here — no need to repeat this every 60 days.</li>
+            <li>If an error ever shows up on this page, generate a new token (step 3) and paste it again.</li>
+            <li>Keep the token private: paste it only here, never on WhatsApp, email or chat.</li>
+            <li>Until it&apos;s connected you can still add any reel by its link (right).</li>
+          </ul>
+        </section>
+      )}
+
       <div className="grid lg:grid-cols-2 gap-6">
         {/* Instagram connection */}
         <section className="rounded-xl bg-white border border-slate-200 p-5 space-y-3">
@@ -43,15 +71,6 @@ export default async function AdminReelsPage() {
           )}
           {ig.error && <p className="text-sm text-red-600">{ig.error}</p>}
           <ConnectForm connected={ig.connected} />
-          <details className="text-xs text-slate-500">
-            <summary className="cursor-pointer font-semibold text-blue-600">How to get the access token</summary>
-            <ol className="mt-2 list-decimal pl-5 space-y-1">
-              <li>@clatians must be a Business or Creator account (Instagram app → Settings → Account type and tools).</li>
-              <li>On developers.facebook.com create an app, add the <b>Instagram</b> product and choose “API setup with Instagram login”.</li>
-              <li>Under “Generate access tokens”, add the @clatians account (log in as @clatians) and click <b>Generate token</b>.</li>
-              <li>Copy the token and paste it above. It renews itself here before it expires.</li>
-            </ol>
-          </details>
         </section>
 
         {/* Add by hand */}
