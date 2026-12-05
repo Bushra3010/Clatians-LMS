@@ -144,7 +144,7 @@ export async function knowledgeContext(query: string, scope: { courseIds?: strin
 
 ${blocks}
 
-How to use it: treat these notes as your primary source. Base your answer (or the questions you write) on them wherever they apply, keep their terminology and examples, and don't contradict them. Where the notes don't cover something, use your own knowledge as usual. Don't mention "KB" numbers to the student.`;
+How to use it: treat these notes as your primary source. Base your answer (or the questions you write) on them wherever they apply, keep their terminology and examples, and don't contradict them. Where the notes don't cover something, use your own knowledge, staying within CLAT preparation. Don't mention "KB" numbers to the student.`;
 }
 
 /** The courses a student is enrolled in (so the AI uses their batch's notes). */
