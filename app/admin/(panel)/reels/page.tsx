@@ -31,7 +31,7 @@ export default async function AdminReelsPage() {
             {[
               { t: "Make @clatians a professional account", d: <>Instagram app → Profile → ☰ menu → <b>Settings</b> → <b>Account type and tools</b> → <b>Switch to professional account</b> → Business or Creator. Skip if already done.</> },
               { t: "Create the Meta app", d: <>Open <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener noreferrer" className="text-blue-600 font-semibold underline">developers.facebook.com/apps</a> → <b>Create App</b> → name it <b>CLATians Reels</b> → choose the <b>Instagram</b> use case (“Manage messaging &amp; content on Instagram”) → Create.</> },
-              { t: "Generate the token", d: <>In the app: <b>Instagram</b> → <b>API setup with Instagram login</b> → <b>Generate access tokens</b> → <b>Add account</b> → log in as <b>@clatians</b> → Allow → <b>Generate token</b> → copy it.</> },
+              { t: "Generate the token", d: <>In the app: <b>Use cases</b> → Instagram → <b>Customize</b> → <b>API setup with Unified login</b>. Step 1: <b>Create new configuration</b> → Create from template. Step 2: <b>Add account</b> (@clatians) → in the <b>Roles</b> tab make @clatians an <b>Instagram Tester</b> and accept the invite on instagram.com → <b>Generate token</b> (allow the popup) → copy it.</> },
               { t: "Paste it here", d: <>Paste the token in the <b>Instagram access token</b> box below and click <b>Connect Instagram</b>. The latest reels appear within a minute; new ones every 30 minutes.</> },
             ].map((x, i) => (
               <li key={x.t} className="rounded-lg bg-white border border-blue-100 p-4">

@@ -2,14 +2,20 @@ import "server-only";
 import { db, newId } from "./db";
 
 /**
- * CLATians' Instagram videos for the Reels tab, through Instagram's official
- * API ("Instagram API with Instagram Login", graph.instagram.com). The admin
- * pastes a long-lived access token in Admin ▸ Reels; it is refreshed here
- * before it expires (they last 60 days). Nothing is scraped.
+ * CLATians' Instagram videos for the Reels tab, through Meta's official API.
+ * The admin pastes an access token in Admin ▸ Reels: either an Instagram-login
+ * token (IG…, graph.instagram.com, refreshed here before its 60 days run out)
+ * or a Unified-login / Facebook token (EAA…, graph.facebook.com — what newer
+ * Meta apps issue). Nothing is scraped.
  */
 const API = "https://graph.instagram.com";
-/** The account whose reels the app shows. */
+/** Newer Meta apps only offer "Unified login", whose tokens (EAA…) work on Facebook's Graph API instead. */
+const FB_API = "https://graph.facebook.com/v21.0";
+/** The account whose reels the app shows, and its Instagram user ID (from the Meta app). */
 export const INSTAGRAM_HANDLE = "clatians";
+const INSTAGRAM_USER_ID = "17841402880825452";
+/** Instagram-login tokens start with "IG"; anything else is treated as a Facebook / Unified-login token. */
+const isIgToken = (t: string) => /^IG/i.test(t);
 const SYNC_EVERY_MS = 30 * 60_000;
 const REFRESH_AFTER_MS = 20 * 24 * 3600_000;
 
@@ -34,8 +40,14 @@ export async function instagramStatus(): Promise<{ connected: boolean; username:
 export async function connectInstagram(token: string): Promise<{ ok: boolean; error?: string; username?: string }> {
   const t = token.trim();
   if (!t) return { ok: false, error: "Paste the access token." };
-  const res = await fetch(`${API}/me?fields=user_id,username&access_token=${encodeURIComponent(t)}`, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
-  if (!res?.ok) return { ok: false, error: "Instagram didn't accept this token. Check it was copied fully and has instagram_business_basic access." };
+  const meUrl = isIgToken(t)
+    ? `${API}/me?fields=user_id,username&access_token=${encodeURIComponent(t)}`
+    : `${FB_API}/${INSTAGRAM_USER_ID}?fields=username&access_token=${encodeURIComponent(t)}`;
+  const res = await fetch(meUrl, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  if (!res?.ok) {
+    const detail = res ? ((await res.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message : "";
+    return { ok: false, error: `Instagram didn't accept this token${detail ? `: ${detail}` : ""}. Check it was copied fully and the @${INSTAGRAM_HANDLE} account was given access.` };
+  }
   const me = await res.json() as { username?: string };
   // Only CLATians' own account may feed the Reels tab.
   if ((me.username ?? "").toLowerCase() !== INSTAGRAM_HANDLE) {
@@ -71,7 +83,7 @@ export async function syncInstagram(force = false): Promise<{ ok: boolean; added
 
   // Keep the long-lived token alive.
   const refreshed = Date.parse(await setting("instagram_token_refreshed") || "0") || 0;
-  if (Date.now() - refreshed > REFRESH_AFTER_MS) {
+  if (isIgToken(token) && Date.now() - refreshed > REFRESH_AFTER_MS) {
     const r = await fetch(`${API}/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(token)}`, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
     if (r?.ok) {
       const j = await r.json() as { access_token?: string };
@@ -79,7 +91,10 @@ export async function syncInstagram(force = false): Promise<{ ok: boolean; added
     }
   }
 
-  const url = `${API}/me/media?fields=id,caption,media_type,media_product_type,media_url,permalink,thumbnail_url,timestamp&limit=40&access_token=${encodeURIComponent(token)}`;
+  const fields = "id,caption,media_type,media_product_type,media_url,permalink,thumbnail_url,timestamp";
+  const url = isIgToken(token)
+    ? `${API}/me/media?fields=${fields}&limit=40&access_token=${encodeURIComponent(token)}`
+    : `${FB_API}/${INSTAGRAM_USER_ID}/media?fields=${fields}&limit=40&access_token=${encodeURIComponent(token)}`;
   const res = await fetch(url, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
   if (!res?.ok) {
     const msg = res ? `Instagram error ${res.status}` : "Couldn't reach Instagram";
