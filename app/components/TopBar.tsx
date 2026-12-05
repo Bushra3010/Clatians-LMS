@@ -7,6 +7,9 @@ interface TopBarProps {
   unreadCount?: number;
   /** Opens the NLU College Predictor. */
   onPredictorClick?: () => void;
+  /** The student's name — shown as initials on the Profile button. */
+  name?: string;
+  onProfileClick?: () => void;
 }
 
 const ICON = "var(--text-secondary)";
@@ -30,7 +33,8 @@ const BellSvg = () => (
   </svg>
 );
 
-export default function TopBar({ onLogoClick, onBellClick, unreadCount = 0, onPredictorClick }: TopBarProps) {
+export default function TopBar({ onLogoClick, onBellClick, unreadCount = 0, onPredictorClick, name = "", onProfileClick }: TopBarProps) {
+  const initials = name.split(" ").filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "Me";
   const actions = [
     { icon: <PredictorSvg />, count: 0, href: undefined, onClick: onPredictorClick, label: "College Predictor" },
     { icon: <BellSvg />, count: unreadCount, href: undefined, onClick: onBellClick, label: "Notifications" },
@@ -80,6 +84,13 @@ export default function TopBar({ onLogoClick, onBellClick, unreadCount = 0, onPr
               </button>
             );
           })}
+          {/* Profile — moved up here from the bottom bar (Reels took its place). */}
+          <button onClick={() => onProfileClick?.()} aria-label="Profile" title="Profile" className="press" style={{
+            width: 34, height: 34, borderRadius: "50%", border: "none", cursor: "pointer", padding: 0, flexShrink: 0,
+            background: "linear-gradient(135deg,var(--blue-dark),var(--blue))", color: "white",
+            fontSize: 12.5, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center",
+            boxShadow: "0 3px 10px rgba(11,92,255,0.3)",
+          }}>{initials}</button>
         </div>
       </div>
 

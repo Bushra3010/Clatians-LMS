@@ -2,7 +2,7 @@
 
 import { AppIcon, type IconName } from "./AppIcon";
 
-type Screen = "home" | "courses" | "study" | "ai";
+type Screen = "home" | "courses" | "study" | "ai" | "reels";
 export type DeskNavKey = Screen | "profile" | "tests" | "live" | "free" | "predictor" | "planner" | "doubts" | "help" | "settings";
 
 /**
@@ -21,6 +21,7 @@ export default function DesktopSidebar({ active, onNav, name, email }: {
       { key: "study", label: "My Learning", icon: "book" },
       { key: "courses", label: "Courses", icon: "library" },
       { key: "ai", label: "AI Prep", icon: "sparkle" },
+      { key: "reels", label: "Reels", icon: "video" },
     ] },
     { title: "Practice", items: [
       { key: "tests", label: "Test Series", icon: "clipboard" },

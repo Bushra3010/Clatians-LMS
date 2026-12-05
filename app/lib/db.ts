@@ -127,6 +127,14 @@ const SCHEMA = `
     created_at TEXT NOT NULL DEFAULT ${NOW}, PRIMARY KEY (guardian_id, student_id)
   );
   CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  -- Short videos for the student app's Reels tab: pulled from CLATians'
+  -- Instagram (source 'instagram', keyed by ig_id) or added by the admin as a link.
+  CREATE TABLE IF NOT EXISTS reels (
+    id TEXT PRIMARY KEY, source TEXT NOT NULL DEFAULT 'manual', ig_id TEXT UNIQUE,
+    video_url TEXT NOT NULL DEFAULT '', thumb_url TEXT NOT NULL DEFAULT '', permalink TEXT NOT NULL DEFAULT '',
+    caption TEXT NOT NULL DEFAULT '', posted_at TEXT NOT NULL DEFAULT '', hidden INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
   -- Referral credit a student gave to another student.
   CREATE TABLE IF NOT EXISTS credit_transfers (
     id TEXT PRIMARY KEY, from_id TEXT REFERENCES users(id) ON DELETE SET NULL,

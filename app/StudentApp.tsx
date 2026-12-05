@@ -10,6 +10,7 @@ import PracticePage from "./components/detail/PracticePage";
 import StudyScreen, { type SyllabusSubject } from "./components/StudyScreen";
 import DoubtsScreen from "./components/DoubtsScreen";
 import AiPrepScreen from "./components/AiPrepScreen";
+import ReelsScreen from "./components/ReelsScreen";
 import DesktopSidebar, { type DeskNavKey } from "./components/DesktopSidebar";
 import DesktopHeader from "./components/DesktopHeader";
 import DesktopHome from "./components/DesktopHome";
@@ -90,7 +91,7 @@ type ContentBuckets = {
   "current-affairs": ContentItem[];
 };
 
-type Screen = "home" | "courses" | "study" | "ai";
+type Screen = "home" | "courses" | "study" | "ai" | "reels";
 type DetailPage = "videos" | "notes" | "practice" | "practice-material" | "ai-practice" | "current-affairs" | "toppers" | "whats-new" | "tips" | "live-classes" | "watch-class" | "slots" | "planner" | "my-notes" | "refer" | "tests" | "test-take" | "test-result" | "notifications" | "progress" | "leaderboard" | "saved" | "payments" | "certificates" | "help" | "settings" | "topic" | "study-library" | "free-resources" | "doubts" | "study-coach" | "ai-vocab" | "ai-test" | "college-predictor" | null;
 
 // Phone-app shell: fluid width up to a phablet cap, centered on desktop.
@@ -422,13 +423,13 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
     "refer": { key: null, title: "Refer & Earn", parent: "Profile" },
     "slots": { key: null, title: "1:1 Sessions", parent: "Tools" },
   };
-  const SCREEN_TITLE: Record<Screen, string> = { home: "Dashboard", courses: "Courses", study: "My Learning", ai: "AI Prep" };
+  const SCREEN_TITLE: Record<Screen, string> = { home: "Dashboard", courses: "Courses", study: "My Learning", ai: "AI Prep", reels: "Reels" };
   const deskDetail = detailPage ? DESK_DETAIL[detailPage] : undefined;
   const deskActive: DeskNavKey | null = showProfile ? "profile" : detailPage ? (deskDetail ? deskDetail.key : activeScreen) : activeScreen;
   const deskTitle = showProfile ? "My Profile" : deskDetail?.title ?? (detailPage ? SCREEN_TITLE[activeScreen] : SCREEN_TITLE[activeScreen]);
   const deskCrumbs = ["CLATians", ...(deskDetail?.parent ? [deskDetail.parent] : []), deskTitle];
   const deskNav = (k: DeskNavKey) => {
-    if (k === "home" || k === "courses" || k === "ai") return goScreen(k);
+    if (k === "home" || k === "courses" || k === "ai" || k === "reels") return goScreen(k);
     if (k === "study") { showLearning({ view: "list" }); return goScreen("study"); }
     if (k === "profile") { if (!showProfile) navigate({ profile: true }); return; }
     const map: Partial<Record<DeskNavKey, NonNullable<DetailPage>>> = { tests: "tests", live: "live-classes", predictor: "college-predictor", planner: "planner", doubts: "doubts", help: "help", settings: "settings" };
@@ -476,7 +477,11 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
             onLogout={() => { logoutAction(); }}
           />
         )}
-        {detailPage !== "test-take" && <TopBar onLogoClick={() => goScreen("home")} onBellClick={openNotifications} unreadCount={unreadCount} onPredictorClick={() => openDetail("college-predictor")} />}
+        {detailPage !== "test-take" && <TopBar onLogoClick={() => goScreen("home")} onBellClick={openNotifications} unreadCount={unreadCount} onPredictorClick={() => openDetail("college-predictor")}
+          name={profile.name} onProfileClick={() => { if (!showProfile) navigate({ profile: true }); }} />}
+
+        {/* Reels: a full-screen feed over the page (the bottom bar stays on top). */}
+        {!detailPage && activeScreen === "reels" && <ReelsScreen />}
 
         {/* Scrollable content */}
         <div

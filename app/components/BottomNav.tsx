@@ -1,6 +1,6 @@
 "use client";
 
-type Screen = "home" | "courses" | "study" | "ai";
+type Screen = "home" | "courses" | "study" | "ai" | "reels";
 type Tab = Screen | "profile";
 
 interface BottomNavProps {
@@ -52,22 +52,25 @@ const AiIcon = ({ c }: { c: string }) => (
   </svg>
 );
 
-const ProfileIcon = ({ c }: { c: string }) => (
-  <svg width="21" height="21" viewBox="0 0 24 24" fill={c}>
-    <circle cx="12" cy="7.6" r="4.4" />
-    <path d="M3.6 20.2a8.4 8.4 0 0 1 16.8 0 1.3 1.3 0 0 1-1.3 1.3H4.9a1.3 1.3 0 0 1-1.3-1.3z" />
+/** Reels — a play button in a rounded frame, like a video feed. */
+const ReelsIcon = ({ c }: { c: string }) => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="3" width="18" height="18" rx="5" />
+    <path d="M3 8.5h18M8 3l2.5 5.5M13.5 3 16 8.5" />
+    <path d="M10.5 12.2v4.6l4-2.3z" fill={c} />
   </svg>
 );
+
 
 const tabs: { id: Tab; label: string; Icon: ({ c }: { c: string }) => React.ReactElement }[] = [
   { id: "home", label: "Home", Icon: HomeIcon },
   { id: "courses", label: "Courses", Icon: CoursesIcon },
   { id: "study", label: "My Learning", Icon: StudyIcon },
   { id: "ai", label: "AI Prep", Icon: AiIcon },
-  { id: "profile", label: "Profile", Icon: ProfileIcon },
+  { id: "reels", label: "Reels", Icon: ReelsIcon },
 ];
 
-export default function BottomNav({ active, onChange, onOpenProfile }: BottomNavProps) {
+export default function BottomNav({ active, onChange }: BottomNavProps) {
   return (
     // Floats over the content with no backdrop of its own — only the pill is solid.
     <div className="app-bottomnav" style={{
@@ -96,7 +99,7 @@ export default function BottomNav({ active, onChange, onOpenProfile }: BottomNav
               key={tab.id}
               aria-label={tab.label}
               aria-current={isActive ? "page" : undefined}
-              onClick={() => (tab.id === "profile" ? onOpenProfile?.() : onChange(tab.id as Screen))}
+              onClick={() => onChange(tab.id as Screen)}
               style={{
                 flex: 1,
                 display: "flex", flexDirection: "column",

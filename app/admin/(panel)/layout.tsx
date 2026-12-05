@@ -57,6 +57,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     { title: "Doubts & Updates", items: [
       { href: "/admin/doubts", label: "Doubts", icon: "chat", badge: doubts },
       { href: "/admin/announcements", label: "Announcements", icon: "bell" },
+      { href: "/admin/reels", label: "Reels", icon: "play" },
     ] },
     { title: "Fees & Payments", items: [
       { href: "/admin/payments", label: "Payments", icon: "receipt" },

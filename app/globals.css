@@ -375,3 +375,10 @@ h1, h2, h3, h4 { letter-spacing: -0.02em; }
   .ps-main { margin-left: 256px; }
   .ps-has-tabs .ps-main { padding-bottom: 0; }
 }
+
+/* Reels tab: hide the feed's scrollbar; a small spinner while loading;
+   on wide screens show the whole video instead of cropping it. */
+.reels-feed::-webkit-scrollbar { display: none; }
+.reels-spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.25); border-top-color: white; animation: reels-spin 0.8s linear infinite; margin-bottom: 6px; }
+@keyframes reels-spin { to { transform: rotate(360deg); } }
+@media (min-width: 700px) { .reels-video { object-fit: contain !important; } }
