@@ -3,7 +3,7 @@
   "appName": "CLATians",
   "webDir": "www",
   "server": {
-    "url": "https://lmsclat.netlify.app",
+    "url": "https://clatians-lms-one.vercel.app",
     "cleartext": false,
     "errorPath": "offline.html"
   },

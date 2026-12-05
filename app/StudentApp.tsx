@@ -1,5 +1,6 @@
 "use client";
 
+import ScreenGuard from "./components/ScreenGuard";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import TopBar, { TOP_BAR_H } from "./components/TopBar";
@@ -442,6 +443,7 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
     // Pinned to the viewport so the page itself never scrolls — only #screen-content does.
     // A scrolling document lets mobile Chrome slide its URL bar, and the bottom nav jumps with it.
     <div className="app-frame" style={{ position:"fixed", inset:0, background:"var(--app-bg)", display:"flex", alignItems:"stretch", justifyContent:"center" }}>
+      <ScreenGuard />
       {/* Desktop (≥1024px): a left rail replaces the bottom bar. Hidden by CSS on phones. */}
       {detailPage !== "test-take" && (
         <DesktopSidebar active={deskActive} onNav={deskNav} name={profile.name} email={profile.email} />
