@@ -42,12 +42,6 @@ export default function ReelsScreen() {
 
   return (
     <div className="reels-root" style={{ position: "absolute", inset: 0, zIndex: 50, background: "#000", color: "white" }}>
-      {/* Title over the feed */}
-      <div style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 3, padding: "16px 18px", display: "flex", alignItems: "center", justifyContent: "space-between", background: "linear-gradient(180deg, rgba(0,0,0,0.55), transparent)", pointerEvents: "none" }}>
-        <span style={{ fontSize: 21, fontWeight: 800, letterSpacing: "-0.01em" }}>Reels</span>
-        <a href="https://www.instagram.com/clatians/" target="_blank" rel="noopener noreferrer" style={{ fontSize: 12.5, fontWeight: 700, color: "rgba(255,255,255,0.85)", textDecoration: "none", pointerEvents: "auto" }}>@clatians</a>
-      </div>
-
       {reels === null ? (
         <Centered><span className="reels-spin" />Loading reels…</Centered>
       ) : reels.length === 0 ? (
@@ -134,7 +128,7 @@ function ReelItem({ index, reel, active, near, muted, onToggleMute }: { index: n
 
       {/* Caption */}
       {(reel.caption || date) && (
-        <div style={{ position: "absolute", left: 0, right: 70, bottom: 0, padding: "40px 16px calc(96px + env(safe-area-inset-bottom))", background: "linear-gradient(0deg, rgba(0,0,0,0.7), transparent)", zIndex: 1 }}>
+        <div style={{ position: "absolute", left: 0, right: 70, bottom: 0, padding: "0 16px calc(96px + env(safe-area-inset-bottom))", zIndex: 1, textShadow: textShade }}>
           <p style={{ margin: 0, fontSize: 13.5, fontWeight: 800 }}>@clatians{date ? <span style={{ fontWeight: 500, color: "rgba(255,255,255,0.7)" }}> · {date}</span> : null}</p>
           {reel.caption && (
             <p onClick={() => setMore((m) => !m)} style={{ margin: "4px 0 0", fontSize: 13, lineHeight: 1.45, color: "rgba(255,255,255,0.92)", whiteSpace: "pre-wrap", cursor: "pointer", ...(more ? { maxHeight: 220, overflowY: "auto" } : { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }) }}>
@@ -150,6 +144,9 @@ function ReelItem({ index, reel, active, near, muted, onToggleMute }: { index: n
 function Centered({ children }: { children: React.ReactNode }) {
   return <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, fontSize: 13, color: "rgba(255,255,255,0.8)", padding: 24 }}>{children}</div>;
 }
+
+/** Keeps white text readable on any video without a dark band behind it. */
+const textShade = "0 1px 2px rgba(0,0,0,0.9), 0 0 8px rgba(0,0,0,0.55)";
 
 const sideStyle: React.CSSProperties = { display: "flex", flexDirection: "column", alignItems: "center", gap: 4, background: "none", border: "none", color: "white", cursor: "pointer", textDecoration: "none", padding: 0 };
 const sideLabel: React.CSSProperties = { fontSize: 10.5, fontWeight: 700, textShadow: "0 1px 3px rgba(0,0,0,0.6)" };
