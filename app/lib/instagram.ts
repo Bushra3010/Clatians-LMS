@@ -40,19 +40,30 @@ export async function instagramStatus(): Promise<{ connected: boolean; username:
 export async function connectInstagram(token: string): Promise<{ ok: boolean; error?: string; username?: string }> {
   const t = token.trim();
   if (!t) return { ok: false, error: "Paste the access token." };
-  const meUrl = isIgToken(t)
-    ? `${API}/me?fields=user_id,username&access_token=${encodeURIComponent(t)}`
-    : `${FB_API}/${INSTAGRAM_USER_ID}?fields=username&access_token=${encodeURIComponent(t)}`;
-  const res = await fetch(meUrl, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
-  if (!res?.ok) {
-    const detail = res ? ((await res.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message : "";
-    return { ok: false, error: `Instagram didn't accept this token${detail ? `: ${detail}` : ""}. Check it was copied fully and the @${INSTAGRAM_HANDLE} account was given access.` };
+  let me: { username?: string } = {};
+  let igId = "";
+  if (isIgToken(t)) {
+    const res = await fetch(`${API}/me?fields=user_id,username&access_token=${encodeURIComponent(t)}`, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+    if (!res?.ok) return { ok: false, error: `Instagram didn't accept this token${await metaError(res)}. Check it was copied fully.` };
+    me = await res.json() as { username?: string };
+  } else {
+    // Facebook-style token: reach @clatians through the Facebook Page it's linked to.
+    const found = await findViaPages(t);
+    if (found) { me = { username: found.username }; igId = found.id; }
+    else {
+      const res = await fetch(`${FB_API}/${INSTAGRAM_USER_ID}?fields=username&access_token=${encodeURIComponent(t)}`, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+      if (!res?.ok) {
+        return { ok: false, error: `This token can't see @${INSTAGRAM_HANDLE}${await metaError(res)}. Generate it with the pages_show_list, pages_read_engagement and instagram_basic permissions, and choose the CLATians Facebook Page (linked to @${INSTAGRAM_HANDLE}) in the popup.` };
+      }
+      me = await res.json() as { username?: string };
+      igId = INSTAGRAM_USER_ID;
+    }
   }
-  const me = await res.json() as { username?: string };
   // Only CLATians' own account may feed the Reels tab.
   if ((me.username ?? "").toLowerCase() !== INSTAGRAM_HANDLE) {
     return { ok: false, error: `This token is for @${me.username ?? "another account"}. Generate it while logged in to @${INSTAGRAM_HANDLE}.` };
   }
+  await saveSetting("instagram_user_id", igId);
   await saveSetting("instagram_token", t);
   await saveSetting("instagram_token_refreshed", new Date().toISOString());
   await saveSetting("instagram_username", me.username ?? "");
@@ -61,8 +72,24 @@ export async function connectInstagram(token: string): Promise<{ ok: boolean; er
   return { ok: true, username: me.username };
 }
 
+/** Meta's own error message, for showing to the admin. */
+async function metaError(res: Response | null): Promise<string> {
+  if (!res) return " (couldn't reach Meta)";
+  const j = await res.json().catch(() => ({})) as { error?: { message?: string } };
+  return j.error?.message ? `: ${j.error.message}` : "";
+}
+
+/** Find @clatians among the Facebook Pages this token manages (each Page's linked Instagram account). */
+async function findViaPages(token: string): Promise<{ id: string; username: string } | null> {
+  const res = await fetch(`${FB_API}/me/accounts?fields=instagram_business_account{id,username}&limit=100&access_token=${encodeURIComponent(token)}`, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  if (!res?.ok) return null;
+  const j = await res.json() as { data?: { instagram_business_account?: { id: string; username?: string } }[] };
+  const hit = (j.data ?? []).map((p) => p.instagram_business_account).find((a) => (a?.username ?? "").toLowerCase() === INSTAGRAM_HANDLE);
+  return hit ? { id: hit.id, username: hit.username ?? INSTAGRAM_HANDLE } : null;
+}
+
 export async function disconnectInstagram() {
-  for (const k of ["instagram_token", "instagram_token_refreshed", "instagram_username", "instagram_synced_at", "instagram_error"]) {
+  for (const k of ["instagram_token", "instagram_token_refreshed", "instagram_username", "instagram_user_id", "instagram_synced_at", "instagram_error"]) {
     await db.prepare("DELETE FROM app_settings WHERE key = ?").run(k);
   }
 }
@@ -94,7 +121,7 @@ export async function syncInstagram(force = false): Promise<{ ok: boolean; added
   const fields = "id,caption,media_type,media_product_type,media_url,permalink,thumbnail_url,timestamp";
   const url = isIgToken(token)
     ? `${API}/me/media?fields=${fields}&limit=40&access_token=${encodeURIComponent(token)}`
-    : `${FB_API}/${INSTAGRAM_USER_ID}/media?fields=${fields}&limit=40&access_token=${encodeURIComponent(token)}`;
+    : `${FB_API}/${(await setting("instagram_user_id")) || INSTAGRAM_USER_ID}/media?fields=${fields}&limit=40&access_token=${encodeURIComponent(token)}`;
   const res = await fetch(url, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
   if (!res?.ok) {
     const msg = res ? `Instagram error ${res.status}` : "Couldn't reach Instagram";
