@@ -25,6 +25,11 @@ function ai(): GoogleGenAI {
   if (!global.__genai) {
     global.__genai = new GoogleGenAI({
       apiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY,
+      // The SDK's default is 5 attempts with growing back-off and no timeout,
+      // so a rate-limited or overloaded Gemini kept requests hanging until
+      // Vercel killed them at 60s. Fail fast instead: callers show a friendly
+      // error and log the real cause.
+      httpOptions: { timeout: 25_000, retryOptions: { attempts: 2 } },
     });
   }
   return global.__genai;
