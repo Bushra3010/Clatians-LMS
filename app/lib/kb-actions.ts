@@ -56,12 +56,15 @@ export async function deleteKbSubjectAction(formData: FormData) {
 
 async function readDoc(formData: FormData): Promise<{ doc: KbDocInput; subjectId: string } | null> {
   const subjectId = String(formData.get("subjectId") ?? "");
-  const subject = await db.prepare("SELECT name FROM kb_subjects WHERE id = ?").get(subjectId) as { name: string } | undefined;
+  const kindRaw = String(formData.get("kind") ?? "note") as KbKind;
+  const kind = KINDS.includes(kindRaw) ? kindRaw : "note";
+  // PYQs are whole papers (all subjects together), filed only by year.
+  const subject = kind === "pyq"
+    ? { name: "" }
+    : await db.prepare("SELECT name FROM kb_subjects WHERE id = ?").get(subjectId) as { name: string } | undefined;
   const title = String(formData.get("title") ?? "").trim().slice(0, 200);
   const body = String(formData.get("body") ?? "").trim();
   if (!subject || !title || !body) return null;
-  const kindRaw = String(formData.get("kind") ?? "note") as KbKind;
-  const kind = KINDS.includes(kindRaw) ? kindRaw : "note";
   const yearNum = Number(formData.get("year"));
   const year = kind === "pyq" && Number.isInteger(yearNum) && yearNum >= 2000 && yearNum <= 2100 ? yearNum : null;
   return {
@@ -75,7 +78,7 @@ export async function addKbDocAction(formData: FormData) {
   const r = await readDoc(formData);
   if (!r) return;
   await createKbDoc(r.doc, admin.id);
-  await logAudit(admin, "Added to knowledge base", `${r.doc.subject} · ${r.doc.title}`);
+  await logAudit(admin, "Added to knowledge base", `${r.doc.subject || "PYQ"} · ${r.doc.title}`);
   refresh(r.subjectId);
 }
 

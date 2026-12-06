@@ -146,20 +146,31 @@ export async function searchKnowledge(query: string, scope: { courseIds?: string
 }
 
 /**
- * A few practice questions and PYQs from the subject, newest PYQ years first —
- * added when the AI is writing questions so it copies the real pattern and
- * difficulty even if the topic words don't match any note.
+ * Question examples for the AI to copy the real pattern from when it writes
+ * questions: the subject's own practice questions, plus PYQ passages (PYQs are
+ * whole papers, filed by year only) that match the topic — or, failing that,
+ * passages from the latest papers.
  */
-async function subjectExamples(subject: string, limit = 3): Promise<KbHit[]> {
-  if (!subject) return [];
-  const rows = (await db.prepare(
-    `SELECT d.title, d.subject, d.topic, d.kind, d.year, c.content
-     FROM kb_docs d JOIN kb_chunks c ON c.doc_id = d.id AND c.idx = 0
-     WHERE d.status = 'active' AND d.kind IN ('pyq', 'question') AND lower(d.subject) = lower(?)
-     ORDER BY CASE WHEN d.kind = 'pyq' THEN 0 ELSE 1 END, d.year DESC NULLS LAST, d.updated_at DESC
-     LIMIT ?`
-  ).all(subject, limit).catch(() => [])) as KbHit[];
-  return rows;
+async function questionExamples(subject: string, query: string, limit = 4): Promise<KbHit[]> {
+  const cols = "d.title, d.subject, d.topic, d.kind, d.year, c.content";
+  const own = subject ? (await db.prepare(
+    `SELECT ${cols} FROM kb_docs d JOIN kb_chunks c ON c.doc_id = d.id AND c.idx = 0
+     WHERE d.status = 'active' AND d.kind = 'question' AND lower(d.subject) = lower(?)
+     ORDER BY d.updated_at DESC LIMIT 2`
+  ).all(subject).catch(() => [])) as KbHit[] : [];
+  const terms = `${subject} ${query}`.replace(/[^\p{L}\p{N}\s'-]/gu, " ").split(/\s+/).filter((w) => w.length > 2).slice(0, 25).join(" OR ");
+  let pyq = terms ? (await db.prepare(
+    `SELECT ${cols} FROM kb_docs d JOIN kb_chunks c ON c.doc_id = d.id
+     WHERE d.status = 'active' AND d.kind = 'pyq' AND c.tsv @@ websearch_to_tsquery('english', ?)
+     ORDER BY ts_rank(c.tsv, websearch_to_tsquery('english', ?)) DESC, d.year DESC NULLS LAST LIMIT ?`
+  ).all(terms, terms, limit - own.length).catch(() => [])) as KbHit[] : [];
+  if (!pyq.length) {
+    pyq = (await db.prepare(
+      `SELECT ${cols} FROM kb_docs d JOIN kb_chunks c ON c.doc_id = d.id
+       WHERE d.status = 'active' AND d.kind = 'pyq' ORDER BY d.year DESC NULLS LAST, c.idx LIMIT 2`
+    ).all().catch(() => [])) as KbHit[];
+  }
+  return [...own, ...pyq];
 }
 
 /**
@@ -172,7 +183,7 @@ export async function knowledgeContext(query: string, scope: { courseIds?: strin
   const hits = await searchKnowledge(query, scope);
   if (opts.examples) {
     const seen = new Set(hits.map((h) => h.content));
-    for (const ex of await subjectExamples(scope.subject ?? "")) if (!seen.has(ex.content)) hits.push(ex);
+    for (const ex of await questionExamples(scope.subject ?? "", query)) if (!seen.has(ex.content)) hits.push(ex);
   }
   if (!hits.length) return "";
   const blocks = hits.map((h) => `[${kindLabel(h.kind, h.year)}] ${h.title}${h.subject ? ` — ${h.subject}` : ""}${h.topic ? ` › ${h.topic}` : ""}\n${h.content}`).join("\n\n---\n\n");
@@ -213,7 +224,7 @@ export async function listKbSubjects(): Promise<KbSubject[]> {
     `SELECT s.id, s.name,
             COUNT(d.id) FILTER (WHERE d.kind = 'note')::int AS notes,
             COUNT(d.id) FILTER (WHERE d.kind = 'question')::int AS questions,
-            COUNT(d.id) FILTER (WHERE d.kind = 'pyq')::int AS pyqs
+            0 AS pyqs
      FROM kb_subjects s LEFT JOIN kb_docs d ON d.subject = s.name
      GROUP BY s.id, s.name, s.position ORDER BY s.position, s.name`
   ).all() as KbSubject[];

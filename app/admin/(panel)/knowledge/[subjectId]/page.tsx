@@ -26,9 +26,9 @@ const TAB: Record<KbKind, { add: string; title: string; titleHint: string; body:
     empty: "No questions yet. Add practice questions with answers — the AI copies their style when it writes new ones.",
   },
   pyq: {
-    add: "Add PYQ", title: "Paper / passage", titleHint: "e.g. CLAT 2024 — Legal Reasoning passage 3",
-    body: "Questions", bodyHint: "Paste the passage and its questions with the official answers (and explanation if you have one).",
-    empty: "No PYQs yet. Add previous-year CLAT questions year by year.",
+    add: "Add PYQ paper", title: "Paper / part", titleHint: "e.g. CLAT 2024 — full paper, or CLAT 2024 — passages 1–10",
+    body: "Paper", bodyHint: "Paste the question paper — passages, questions and the official answer key (explanations too if you have them). A long paper can go in parts.",
+    empty: "No PYQs yet. Add previous-year CLAT papers year by year.",
   },
 };
 
@@ -36,19 +36,23 @@ export default async function KbSubjectPage({ params, searchParams }: { params: 
   await requireAdmin();
   const { subjectId } = await params;
   const { tab: tabRaw = "note" } = await searchParams;
-  const tab: KbKind = (["note", "question", "pyq"] as const).includes(tabRaw as KbKind) ? (tabRaw as KbKind) : "note";
-  const subject = await db.prepare("SELECT id, name FROM kb_subjects WHERE id = ?").get(subjectId) as { id: string; name: string } | undefined;
+  // /admin/knowledge/pyq is the year-wise PYQ section — whole papers, all subjects together.
+  const isPyq = subjectId === "pyq";
+  const tab: KbKind = isPyq ? "pyq" : tabRaw === "question" ? "question" : "note";
+  const subject = isPyq
+    ? { id: "pyq", name: "PYQ — Previous Year Papers" }
+    : await db.prepare("SELECT id, name FROM kb_subjects WHERE id = ?").get(subjectId) as { id: string; name: string } | undefined;
   if (!subject) notFound();
 
-  const counts = Object.fromEntries((await db.prepare(
+  const counts = isPyq ? {} : Object.fromEntries((await db.prepare(
     "SELECT kind, COUNT(*)::int AS n FROM kb_docs WHERE subject = ? GROUP BY kind"
   ).all(subject.name) as { kind: string; n: number }[]).map((r) => [r.kind, r.n])) as Record<string, number>;
   const docs = await db.prepare(
     `SELECT d.id, d.title, d.topic, d.body, d.status, d.year,
             (SELECT COUNT(*) FROM kb_chunks k WHERE k.doc_id = d.id)::int AS chunks
-     FROM kb_docs d WHERE d.subject = ? AND d.kind = ?
+     FROM kb_docs d WHERE ${isPyq ? "d.kind = 'pyq'" : "d.subject = ? AND d.kind = ?"}
      ORDER BY d.year DESC NULLS LAST, d.topic, d.title`
-  ).all(subject.name, tab) as Doc[];
+  ).all(...(isPyq ? [] : [subject.name, tab])) as Doc[];
 
   const t = TAB[tab];
   // CLAT is named for the next year (the December 2026 exam is "CLAT 2027").
@@ -65,20 +69,24 @@ export default async function KbSubjectPage({ params, searchParams }: { params: 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-5xl space-y-5">
       <div>
-        <Link href="/admin/knowledge" className="text-xs font-semibold text-blue-600 hover:underline">← All subjects</Link>
+        <Link href="/admin/knowledge" className="text-xs font-semibold text-blue-600 hover:underline">← Knowledge Base</Link>
         <h1 className="mt-1 text-2xl font-semibold text-slate-900">{subject.name}</h1>
-        <p className="text-sm text-slate-500">The AI uses everything here when a student asks about {subject.name}, and when writing {subject.name} questions.</p>
+        <p className="text-sm text-slate-500">
+          {isPyq
+            ? "Previous-year CLAT papers, year by year, all sections together. The AI uses them for every subject — to follow the real exam pattern when writing questions, and to point students to similar past questions."
+            : `The AI uses these notes and questions when a student asks about ${subject.name}, and when writing ${subject.name} questions.`}
+        </p>
       </div>
 
       {/* Tabs */}
-      <nav className="flex gap-1 rounded-xl bg-slate-100 p-1 w-fit">
-        {KB_KINDS.map((k) => (
+      {!isPyq && <nav className="flex gap-1 rounded-xl bg-slate-100 p-1 w-fit">
+        {KB_KINDS.filter((k) => k.kind !== "pyq").map((k) => (
           <Link key={k.kind} href={`/admin/knowledge/${subject.id}?tab=${k.kind}`}
             className={`rounded-lg px-4 py-2 text-sm font-semibold ${tab === k.kind ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>
             {k.label} <span className="ml-1 text-xs text-slate-400">{counts[k.kind] ?? 0}</span>
           </Link>
         ))}
-      </nav>
+      </nav>}
 
       {/* Add */}
       <details className="rounded-xl bg-white border border-slate-200" open={docs.length === 0}>

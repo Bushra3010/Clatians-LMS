@@ -20,13 +20,16 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
   const subjects = await listKbSubjects();
   const totals = await db.prepare("SELECT (SELECT COUNT(*) FROM kb_chunks WHERE embedding = '') AS unindexed").get() as { unindexed: number };
   const hits = q ? await searchKnowledge(q) : [];
+  const pyqYears = await db.prepare(
+    "SELECT year, COUNT(*)::int AS n FROM kb_docs WHERE kind = 'pyq' GROUP BY year ORDER BY year DESC NULLS LAST"
+  ).all() as { year: number | null; n: number }[];
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-6xl space-y-6">
       <header>
         <h1 className="text-2xl font-semibold text-slate-900">AI Knowledge Base</h1>
         <p className="text-sm text-slate-500">
-          Make a subject, then add its Notes, Questions and year-wise PYQs. The AI (Gemini) reads these first for everything — answering doubts, the AI Tutor, explanations, and writing new questions in the same pattern as your PYQs.
+          Add Notes and Questions under each subject, and previous-year papers under PYQ. The AI (Gemini) reads these first for everything — answering doubts, the AI Tutor, explanations, and writing new questions in the same pattern as your PYQs.
         </p>
         {!aiConfigured() && <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800">The AI is off until GEMINI_API_KEY is added in Vercel.</p>}
         {aiConfigured() && Number(totals.unindexed) > 0 && (
@@ -37,19 +40,38 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
         )}
       </header>
 
+      {/* PYQ — whole papers, all subjects together */}
+      <Link href="/admin/knowledge/pyq" className="block rounded-xl bg-gradient-to-r from-blue-700 to-indigo-700 text-white p-5 hover:opacity-95">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-lg font-semibold">PYQ — Previous Year Papers</p>
+            <p className="text-sm text-blue-100">Year-wise CLAT papers, all sections together. The AI uses them for every subject.</p>
+          </div>
+          <span className="rounded-lg bg-white text-blue-700 text-sm font-semibold px-4 py-2">Open PYQ →</span>
+        </div>
+        {pyqYears.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {pyqYears.map((y) => <span key={y.year ?? "none"} className="rounded-md bg-white/15 px-2.5 py-1 text-xs font-semibold">{y.year ? `CLAT ${y.year}` : "Year not set"} · {y.n}</span>)}
+          </div>
+        )}
+      </Link>
+
       {/* Subjects */}
       <section>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-semibold text-slate-900">Subjects</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <h2 className="text-sm font-semibold text-slate-900">Subjects <span className="font-normal text-slate-400">· {subjects.length}</span></h2>
+          <form action={addKbSubjectAction} className="flex gap-2">
+            <input name="name" required placeholder="New subject name" className={inp + " !w-56 !py-1.5"} />
+            <button className="rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-1.5 whitespace-nowrap">+ Add subject</button>
+          </form>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {subjects.map((s) => (
             <div key={s.id} className="rounded-xl bg-white border border-slate-200 p-4 flex flex-col">
               <Link href={`/admin/knowledge/${s.id}`} className="text-base font-semibold text-slate-900 hover:text-blue-700">{s.name}</Link>
-              <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+              <div className="mt-3 grid grid-cols-2 gap-2 text-center">
                 <Stat href={`/admin/knowledge/${s.id}?tab=note`} n={s.notes} label="Notes" />
                 <Stat href={`/admin/knowledge/${s.id}?tab=question`} n={s.questions} label="Questions" />
-                <Stat href={`/admin/knowledge/${s.id}?tab=pyq`} n={s.pyqs} label="PYQ" />
               </div>
               <div className="mt-3 flex items-center justify-between">
                 <Link href={`/admin/knowledge/${s.id}`} className="text-xs font-semibold text-blue-600 hover:underline">Open →</Link>
@@ -65,7 +87,7 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
                       <input type="hidden" name="subjectId" value={s.id} />
                       <label className="flex items-start gap-1.5 text-slate-600">
                         <input type="checkbox" required className="mt-0.5" />
-                        <span>Also delete its {s.notes} notes, {s.questions} question sets and {s.pyqs} PYQs</span>
+                        <span>Also delete its {s.notes} notes and {s.questions} question sets</span>
                       </label>
                       <button className="font-semibold text-red-600 hover:underline">Delete subject</button>
                     </form>
@@ -74,11 +96,6 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
               </div>
             </div>
           ))}
-          <form action={addKbSubjectAction} className="rounded-xl border-2 border-dashed border-slate-300 p-4 flex flex-col justify-center gap-2">
-            <span className="text-sm font-semibold text-slate-700">New subject</span>
-            <input name="name" required placeholder="e.g. Legal Reasoning" className={inp} />
-            <button className="rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2">+ Add subject</button>
-          </form>
         </div>
       </section>
 
@@ -97,7 +114,7 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
                 <li key={i} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
                   <p className="text-xs font-semibold text-slate-700">
                     {i + 1}. <span className="rounded bg-blue-100 text-blue-800 px-1.5 py-0.5 mr-1">{kindLabel(h.kind, h.year)}</span>
-                    {h.subject} · {h.title}{h.topic ? ` › ${h.topic}` : ""}
+                    {h.subject ? `${h.subject} · ` : ""}{h.title}{h.topic ? ` › ${h.topic}` : ""}
                   </p>
                   <p className="text-xs text-slate-600 mt-1 line-clamp-3 whitespace-pre-wrap">{h.content}</p>
                 </li>
