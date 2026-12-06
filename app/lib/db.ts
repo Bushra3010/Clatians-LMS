@@ -387,6 +387,14 @@ const SCHEMA = `
     id TEXT PRIMARY KEY, thread_id TEXT NOT NULL REFERENCES ai_threads(id) ON DELETE CASCADE,
     role TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT ${NOW_US}
   );
+  -- AI output a user reported as wrong or harmful (Google Play's AI-generated
+  -- content policy). Admins review these under AI Reports.
+  CREATE TABLE IF NOT EXISTS ai_reports (
+    id TEXT PRIMARY KEY, user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+    source TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open',
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
   CREATE TABLE IF NOT EXISTS course_categories (
     id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, label TEXT NOT NULL,
     icon TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT 'var(--blue-dark)',

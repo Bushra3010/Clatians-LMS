@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import type { StartResult, SubmitResult, TakeQuestion, ReviewItem } from "../../lib/test-actions";
 import { explainAnswerAction } from "../../lib/ai-actions";
 import AiText from "../AiText";
+import ReportAiButton from "../ReportAiButton";
 import { pushBack } from "../../lib/back-stack";
 import { AppIcon } from "../AppIcon";
 import { ScreenHeader, SectionTitle, IconTile, EmptyState, Pill, card, page, primaryBtn, outlineBtn, smallBtn, HeroCard, heroStrip } from "../ui/kit";
@@ -488,6 +489,7 @@ function ReviewCard({ r, index, showPassage }: { r: ReviewItem; index: number; s
         <div style={{ marginTop: 10, background: "var(--purple-tint)", border: "1px solid var(--line)", borderRadius: 12, padding: "10px 12px", fontSize: 12.5, color: "var(--ink)", lineHeight: 1.55 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4, fontWeight: 800, color: "var(--purple)", fontSize: 11.5 }}><AppIcon name="sparkle" size={14} /> AI explanation</div>
           <AiText text={explanation} />
+          <ReportAiButton source="explain" content={explanation} />
         </div>
       ) : (
         <button onClick={explain} disabled={busy} style={{ ...smallBtn, marginTop: 10, fontSize: 12, cursor: busy ? "default" : "pointer", opacity: busy ? 0.75 : 1 }}>

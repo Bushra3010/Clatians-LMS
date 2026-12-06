@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { aiCoachAction } from "../../lib/ai-actions";
 import AiText from "../AiText";
+import ReportAiButton from "../ReportAiButton";
 import { AppIcon } from "../AppIcon";
 import { heroSurface, card, gradient, goldBtn, smallBtn, page, body, ScreenHeader } from "../ui/kit";
 
@@ -64,6 +65,7 @@ function AiStudyPlan({ hasData }: { hasData: boolean }) {
       ) : plan ? (
         <div style={{ marginTop: 12, background: "white", color: "var(--ink)", borderRadius: 12, padding: "12px 14px", fontSize: 12.5, lineHeight: 1.55 }}>
           <AiText text={plan} />
+          <ReportAiButton source="coach" content={plan} />
           <button onClick={run} disabled={busy} style={{ marginTop: 8, background: "none", border: "none", color: "var(--blue)", fontSize: 12, fontWeight: 800, cursor: busy ? "default" : "pointer", padding: 0, display: "inline-flex", alignItems: "center", gap: 5 }}>
             {!busy && <AppIcon name="refresh" size={14} color="var(--blue)" strokeWidth={2.4} />}
             {busy ? "Refreshing…" : "Regenerate"}

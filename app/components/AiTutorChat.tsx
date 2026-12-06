@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { askTutorAction } from "@/app/lib/ai-actions";
 import { AppIcon, type IconName } from "./AppIcon";
 import { gradient, card, heroBg } from "./ui/kit";
+import ReportAiButton from "./ReportAiButton";
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
@@ -208,6 +209,7 @@ export default function AiTutorChat({
               <button onClick={() => copy(i, m.content)} style={{ marginTop: 4, background: "none", border: "none", padding: "2px 4px", cursor: "pointer", fontSize: 11.5, fontWeight: 700, color: copied === i ? "var(--success-text)" : "var(--text-muted)", display: "inline-flex", alignItems: "center", gap: 4 }}>
                 <AppIcon name={copied === i ? "check" : "copy"} size={12} />{copied === i ? "Copied" : "Copy"}
               </button>
+              <ReportAiButton source="tutor" content={m.content} />
             </div>
           </div>
         ))}

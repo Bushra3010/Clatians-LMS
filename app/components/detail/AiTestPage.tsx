@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import ReportAiButton from "../ReportAiButton";
 import { generatePracticeAction, savePracticeResultAction } from "../../lib/ai-actions";
 import type { PracticeMCQ } from "../../lib/ai"; // type-only — safe for clients (erased at build)
 import { AppIcon, subjectIconName } from "../AppIcon";
@@ -378,6 +379,7 @@ export default function AiTestPage({ onBack }: { onBack: () => void }) {
                       </span>
                     ))}
                     {q.explanation && <p style={{ margin: "2px 0 0", fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.55 }}>{q.explanation}</p>}
+                    <span><ReportAiButton source="ai-test" content={[q.text, `A. ${q.a}`, `B. ${q.b}`, `C. ${q.c}`, `D. ${q.d}`, `Answer: ${String(q.correct).toUpperCase()}`, q.explanation ?? ""].join("\n")} /></span>
                   </div>
                 )}
               </div>

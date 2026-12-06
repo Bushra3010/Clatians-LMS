@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import ReportAiButton from "../ReportAiButton";
 import { generateVocabAction } from "../../lib/ai-actions";
 import type { VocabItem } from "../../lib/resource-types";
 import { AppIcon } from "../AppIcon";
@@ -113,6 +114,7 @@ export default function AiVocabPage({ onBack, vocab, learned, onToggleLearned }:
                 </>
               )}
             </button>
+            <div style={{ textAlign: "center" }}><ReportAiButton source="vocab" content={`${word.word}: ${word.meaning}${word.example ? `\n"${word.example}"` : ""}`} /></div>
 
             <div style={{ display: "flex", gap: 10 }}>
               <button onClick={() => go(-1)} aria-label="Previous word" style={{ width: 52, borderRadius: 14, border: "1px solid var(--line)", background: "white", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>

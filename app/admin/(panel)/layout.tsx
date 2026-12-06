@@ -27,6 +27,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       { href: "/admin", label: "Dashboard", icon: "home" },
       { href: "/tutor", label: "AI Assistant", icon: "sparkle" },
       { href: "/admin/knowledge", label: "AI Knowledge Base", icon: "library" },
+      { href: "/admin/ai-reports", label: "AI Reports", icon: "flag" },
     ] },
     { title: "People", items: [
       { href: "/admin/students", label: "Students", icon: "graduation" },
