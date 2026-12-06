@@ -32,12 +32,25 @@ export function chunkText(text: string): string[] {
   return out;
 }
 
-export type KbDocInput = { title: string; courseId: string | null; subject: string; topic: string; body: string };
+export type KbKind = "note" | "question" | "pyq";
+export const KB_KINDS: { kind: KbKind; label: string }[] = [
+  { kind: "note", label: "Notes" },
+  { kind: "question", label: "Questions" },
+  { kind: "pyq", label: "PYQ" },
+];
+export type KbDocInput = { title: string; courseId: string | null; subject: string; topic: string; body: string; kind: KbKind; year: number | null };
+
+/** How a document is labelled for the AI, e.g. "PYQ 2024" or "Practice questions". */
+export function kindLabel(kind: string, year: number | null): string {
+  if (kind === "pyq") return year ? `PYQ ${year}` : "PYQ";
+  if (kind === "question") return "Practice questions";
+  return "Notes";
+}
 
 async function writeChunks(docId: string, doc: KbDocInput) {
   await db.prepare("DELETE FROM kb_chunks WHERE doc_id = ?").run(docId);
   // The title, subject and topic go into every passage so searches on them match too.
-  const head = [doc.title, doc.subject, doc.topic].filter(Boolean).join(" · ");
+  const head = [kindLabel(doc.kind, doc.year), doc.subject, doc.title, doc.topic].filter(Boolean).join(" · ");
   const parts = chunkText(doc.body).map((p) => `${head}\n${p}`);
   const vecs = await embedTexts(parts, "RETRIEVAL_DOCUMENT");
   for (let i = 0; i < parts.length; i++) {
@@ -50,21 +63,21 @@ async function writeChunks(docId: string, doc: KbDocInput) {
 export async function createKbDoc(doc: KbDocInput, userId: string): Promise<string> {
   const id = newId();
   await db.prepare(
-    "INSERT INTO kb_docs (id, title, course_id, subject, topic, body, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)"
-  ).run(id, doc.title, doc.courseId, doc.subject, doc.topic, doc.body, userId);
+    "INSERT INTO kb_docs (id, title, course_id, subject, topic, body, kind, year, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  ).run(id, doc.title, doc.courseId, doc.subject, doc.topic, doc.body, doc.kind, doc.year, userId);
   await writeChunks(id, doc);
   return id;
 }
 
 export async function updateKbDoc(id: string, doc: KbDocInput, status: string): Promise<void> {
   await db.prepare(
-    `UPDATE kb_docs SET title = ?, course_id = ?, subject = ?, topic = ?, body = ?, status = ?,
+    `UPDATE kb_docs SET title = ?, course_id = ?, subject = ?, topic = ?, body = ?, kind = ?, year = ?, status = ?,
        updated_at = to_char((now() at time zone 'utc'), 'YYYY-MM-DD HH24:MI:SS') WHERE id = ?`
-  ).run(doc.title, doc.courseId, doc.subject, doc.topic, doc.body, status === "hidden" ? "hidden" : "active", id);
+  ).run(doc.title, doc.courseId, doc.subject, doc.topic, doc.body, doc.kind, doc.year, status === "hidden" ? "hidden" : "active", id);
   await writeChunks(id, doc);
 }
 
-export type KbHit = { title: string; subject: string; topic: string; content: string };
+export type KbHit = { title: string; subject: string; topic: string; content: string; kind: string; year: number | null };
 
 /** Add meaning vectors to passages saved before the AI key was set. Returns how many were done. */
 export async function backfillEmbeddings(limit = 400): Promise<number> {
@@ -97,24 +110,24 @@ export async function searchKnowledge(query: string, scope: { courseIds?: string
     // OR the words together so partial matches still rank; same-subject docs get a boost.
     const terms = q.split(/\s+/).filter((w) => w.length > 2).slice(0, 25).join(" OR ") || q;
     const rows = await db.prepare(
-      `SELECT d.title, d.subject, d.topic, c.content,
+      `SELECT d.title, d.subject, d.topic, d.kind, d.year, c.content,
               ts_rank(c.tsv, websearch_to_tsquery('english', ?)) * (CASE WHEN ? <> '' AND d.subject = ? THEN 1.6 ELSE 1 END) AS score
        FROM kb_chunks c JOIN kb_docs d ON d.id = c.doc_id
        WHERE d.status = 'active' AND ${courseFilter} AND c.tsv @@ websearch_to_tsquery('english', ?)
        ORDER BY score DESC LIMIT ?`
     ).all(terms, subject, subject, ...courses, terms, limit) as (KbHit & { score: number })[];
-    const wordHits = rows.map(({ title, subject: s, topic, content }) => ({ title, subject: s, topic, content }));
+    const wordHits = rows.map(({ title, subject: s, topic, content, kind, year }) => ({ title, subject: s, topic, content, kind, year }));
 
     // Meaning search (when the AI key is set): catches the same idea in different words.
     const qv = (await embedTexts([q], "RETRIEVAL_QUERY"))?.[0];
     if (!qv) return wordHits;
     const pool = await db.prepare(
-      `SELECT d.title, d.subject, d.topic, c.content, c.embedding
+      `SELECT d.title, d.subject, d.topic, d.kind, d.year, c.content, c.embedding
        FROM kb_chunks c JOIN kb_docs d ON d.id = c.doc_id
        WHERE d.status = 'active' AND ${courseFilter} AND c.embedding <> ''`
     ).all(...courses) as (KbHit & { embedding: string })[];
     const meaning = pool
-      .map((r) => ({ hit: { title: r.title, subject: r.subject, topic: r.topic, content: r.content }, score: cosine(qv, JSON.parse(r.embedding) as number[]) + (subject && r.subject === subject ? 0.04 : 0) }))
+      .map((r) => ({ hit: { title: r.title, subject: r.subject, topic: r.topic, content: r.content, kind: r.kind, year: r.year }, score: cosine(qv, JSON.parse(r.embedding) as number[]) + (subject && r.subject === subject ? 0.04 : 0) }))
       .filter((x) => x.score >= 0.55)
       .sort((a, b) => b.score - a.score);
     // Meaning matches first, then any word matches not already included.
@@ -133,21 +146,75 @@ export async function searchKnowledge(query: string, scope: { courseIds?: string
 }
 
 /**
+ * A few practice questions and PYQs from the subject, newest PYQ years first —
+ * added when the AI is writing questions so it copies the real pattern and
+ * difficulty even if the topic words don't match any note.
+ */
+async function subjectExamples(subject: string, limit = 3): Promise<KbHit[]> {
+  if (!subject) return [];
+  const rows = (await db.prepare(
+    `SELECT d.title, d.subject, d.topic, d.kind, d.year, c.content
+     FROM kb_docs d JOIN kb_chunks c ON c.doc_id = d.id AND c.idx = 0
+     WHERE d.status = 'active' AND d.kind IN ('pyq', 'question') AND lower(d.subject) = lower(?)
+     ORDER BY CASE WHEN d.kind = 'pyq' THEN 0 ELSE 1 END, d.year DESC NULLS LAST, d.updated_at DESC
+     LIMIT ?`
+  ).all(subject, limit).catch(() => [])) as KbHit[];
+  return rows;
+}
+
+/**
  * The knowledge-base block to add to an AI system prompt, or "" when nothing
  * relevant was found (the AI then answers from its general knowledge).
+ * `examples` adds the subject's PYQs / practice questions as style models —
+ * for features that write questions.
  */
-export async function knowledgeContext(query: string, scope: { courseIds?: string[]; subject?: string } = {}): Promise<string> {
+export async function knowledgeContext(query: string, scope: { courseIds?: string[]; subject?: string } = {}, opts: { examples?: boolean } = {}): Promise<string> {
   const hits = await searchKnowledge(query, scope);
+  if (opts.examples) {
+    const seen = new Set(hits.map((h) => h.content));
+    for (const ex of await subjectExamples(scope.subject ?? "")) if (!seen.has(ex.content)) hits.push(ex);
+  }
   if (!hits.length) return "";
-  const blocks = hits.map((h, i) => `[KB ${i + 1}] ${h.title}${h.subject ? ` — ${h.subject}` : ""}${h.topic ? ` › ${h.topic}` : ""}\n${h.content}`).join("\n\n---\n\n");
-  return `CLATIANS KNOWLEDGE BASE — official notes from CLATians faculty, relevant to this request:
+  const blocks = hits.map((h) => `[${kindLabel(h.kind, h.year)}] ${h.title}${h.subject ? ` — ${h.subject}` : ""}${h.topic ? ` › ${h.topic}` : ""}\n${h.content}`).join("\n\n---\n\n");
+  return `CLATIANS KNOWLEDGE BASE — CLATians faculty's own material, relevant to this request. Each item is tagged [Notes], [Practice questions] or [PYQ <year>] (previous-year CLAT questions):
 
 ${blocks}
 
-How to use it: treat these notes as your primary source. Base your answer (or the questions you write) on them wherever they apply, keep their terminology and examples, and don't contradict them. Where the notes don't cover something, use your own knowledge, staying within CLAT preparation. Don't mention "KB" numbers to the student.`;
+How to use it:
+- [Notes] are your primary source for facts, rules and explanations. Base your answer on them wherever they apply, keep their terminology and examples, and don't contradict them.
+- [Practice questions] and [PYQ] show the real exam pattern. When writing questions, match their passage style, question format, option style and difficulty — and lean on the topics PYQs keep testing — but write new questions rather than copying them, unless asked to reproduce a PYQ.
+- When explaining an answer or a doubt, you may point to a similar PYQ ("this was asked in CLAT 2023").
+- Where the material doesn't cover something, use your own knowledge, staying within CLAT preparation. Don't mention these tags to the student unless citing a PYQ year.`;
 }
 
 /** The courses a student is enrolled in (so the AI uses their batch's notes). */
 export async function studentCourseIds(userId: string): Promise<string[]> {
   return (await db.prepare("SELECT course_id FROM enrollments WHERE user_id = ?").all(userId) as { course_id: string }[]).map((r) => r.course_id);
+}
+
+export type KbSubject = { id: string; name: string; notes: number; questions: number; pyqs: number };
+
+/**
+ * The admin's knowledge-base subjects with how much each holds. The first
+ * time, it starts them off with the five CLAT sections (the admin can rename
+ * or delete these).
+ */
+export async function listKbSubjects(): Promise<KbSubject[]> {
+  const seeded = await db.prepare("SELECT value FROM app_settings WHERE key = 'kb_subjects_seeded'").get();
+  if (!seeded) {
+    const { CLAT_SUBJECTS } = await import("./subjects");
+    let pos = 1;
+    for (const s of CLAT_SUBJECTS) {
+      await db.prepare("INSERT INTO kb_subjects (id, name, position) VALUES (?, ?, ?) ON CONFLICT (name) DO NOTHING").run(newId(), s.name, pos++);
+    }
+    await db.prepare("INSERT INTO app_settings (key, value) VALUES ('kb_subjects_seeded', '1') ON CONFLICT (key) DO NOTHING").run();
+  }
+  return await db.prepare(
+    `SELECT s.id, s.name,
+            COUNT(d.id) FILTER (WHERE d.kind = 'note')::int AS notes,
+            COUNT(d.id) FILTER (WHERE d.kind = 'question')::int AS questions,
+            COUNT(d.id) FILTER (WHERE d.kind = 'pyq')::int AS pyqs
+     FROM kb_subjects s LEFT JOIN kb_docs d ON d.subject = s.name
+     GROUP BY s.id, s.name, s.position ORDER BY s.position, s.name`
+  ).all() as KbSubject[];
 }

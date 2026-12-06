@@ -150,7 +150,7 @@ export async function generateQuestionsAction(input: GenerateInput): Promise<Gen
   if (!test) return { ok: false, added: 0, error: "That test no longer exists." };
   if (user.role !== "admin" && test.created_by !== user.id) return { ok: false, added: 0, error: "You can only add to your own tests." };
 
-  const kb = await knowledgeContext(`${topic} ${subject}`, { courseIds: test.course_id ? [test.course_id] : undefined, subject });
+  const kb = await knowledgeContext(`${topic} ${subject}`, { courseIds: test.course_id ? [test.course_id] : undefined, subject }, { examples: true });
   const { questions, error } = await generateQuestions(topic, count, subject, difficulty, kb);
   if (error) return { ok: false, added: 0, error };
   if (questions.length === 0) return { ok: false, added: 0, error: "No questions were generated — try again." };
@@ -331,7 +331,7 @@ export async function generatePracticeAction(input: {
   const count = Math.min(10, Math.max(3, Math.round(Number(input.count) || 5)));
   if (!topic) return { ok: false, error: "Enter a topic to practise first." };
 
-  const kb = await knowledgeContext(`${topic} ${subject}`, { courseIds: user.role === "student" ? await studentCourseIds(user.id) : undefined, subject });
+  const kb = await knowledgeContext(`${topic} ${subject}`, { courseIds: user.role === "student" ? await studentCourseIds(user.id) : undefined, subject }, { examples: true });
   const { questions, error } = await generatePractice(topic, count, subject, difficulty, kb);
   if (error) return { ok: false, error };
   return { ok: true, questions };

@@ -200,6 +200,15 @@ const SCHEMA = `
   -- Meaning vector (JSON array) from Gemini embeddings; '' until the AI key is set.
   ALTER TABLE kb_chunks ADD COLUMN IF NOT EXISTS embedding TEXT NOT NULL DEFAULT '';
   CREATE INDEX IF NOT EXISTS kb_chunks_doc ON kb_chunks (doc_id);
+  -- Knowledge-base subjects the admin creates; each holds notes, practice
+  -- questions and year-wise PYQs (kb_docs.kind / kb_docs.year).
+  CREATE TABLE IF NOT EXISTS kb_subjects (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, position INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  ALTER TABLE kb_docs ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'note';
+  ALTER TABLE kb_docs ADD COLUMN IF NOT EXISTS year INTEGER;
+  CREATE INDEX IF NOT EXISTS kb_docs_subject ON kb_docs (subject, kind);
   -- The course a student has picked in the app (before or without buying it);
   -- it heads their home screen. Enrolled courses take precedence.
   ALTER TABLE users ADD COLUMN IF NOT EXISTS selected_course_id TEXT REFERENCES courses(id) ON DELETE SET NULL;
