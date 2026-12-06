@@ -70,6 +70,21 @@ export default async function AdminReelsPage() {
             </div>
           )}
           {ig.error && <p className="text-sm text-red-600">{ig.error}</p>}
+          {ig.connected && ig.tokenKind === "page" && <p className="text-xs text-green-700">Using the CLATians Page token — it doesn&apos;t expire, nothing to renew.</p>}
+          {ig.connected && ig.tokenKind !== "page" && ig.tokenKind !== "instagram" && (
+            <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 space-y-1">
+              <p className="font-semibold">This token expires{ig.tokenKind === "long" ? " in about 60 days" : " within a few hours"}. For one that never expires:</p>
+              {ig.canExtend ? (
+                <p>Generate a fresh token in Graph API Explorer (CLATians APP, choose the CLATians Page) and paste it below — it will be swapped for a Page token automatically.</p>
+              ) : (
+                <ol className="list-decimal pl-4 space-y-0.5">
+                  <li>developers.facebook.com → CLATians APP → App settings → Basic: note the App ID and App secret.</li>
+                  <li>Add them in Vercel as <code>META_APP_ID</code> and <code>META_APP_SECRET</code> (Production), then redeploy.</li>
+                  <li>Generate a fresh token in Graph API Explorer and paste it below.</li>
+                </ol>
+              )}
+            </div>
+          )}
           <ConnectForm connected={ig.connected} />
         </section>
 

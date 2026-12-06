@@ -68,6 +68,10 @@ function ReelItem({ index, reel, active, near, muted, onToggleMute }: { index: n
   const video = useRef<HTMLVideoElement>(null);
   const [paused, setPaused] = useState(false);
   const [more, setMore] = useState(false);
+  // Instagram's video links expire after a day or two; if one no longer loads,
+  // show the reel through Instagram's own player instead.
+  const [broken, setBroken] = useState(false);
+  const useVideo = !!reel.videoUrl && !(broken && reel.embedUrl);
 
   // Play only the reel on screen. Browsers only autoplay muted video, and React
   // doesn't reliably set `muted` on the element, so it's set here directly.
@@ -97,8 +101,8 @@ function ReelItem({ index, reel, active, near, muted, onToggleMute }: { index: n
 
   return (
     <section data-index={index} style={{ position: "relative", height: "100%", scrollSnapAlign: "start", scrollSnapStop: "always", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-      {reel.videoUrl ? (
-        <video ref={video} src={near ? reel.videoUrl : undefined} poster={reel.thumbUrl || undefined} muted={muted} autoPlay={active} loop playsInline preload={near ? "auto" : "none"}
+      {useVideo ? (
+        <video ref={video} src={near ? reel.videoUrl : undefined} onError={() => setBroken(true)} poster={reel.thumbUrl || undefined} muted={muted} autoPlay={active} loop playsInline preload={near ? "auto" : "none"}
           onClick={tap} className="reels-video"
           style={{ width: "100%", height: "100%", objectFit: "cover", cursor: "pointer", background: "#000" }} />
       ) : reel.embedUrl ? (
@@ -109,7 +113,7 @@ function ReelItem({ index, reel, active, near, muted, onToggleMute }: { index: n
       ) : null}
 
       {/* Tap state */}
-      {reel.videoUrl && active && (muted || paused) && (
+      {useVideo && active && (muted || paused) && (
         <button onClick={tap} aria-label={muted ? "Turn sound on" : "Play"} style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: 64, height: 64, borderRadius: "50%", border: "none", background: "rgba(0,0,0,0.45)", color: "white", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
           {muted ? <SpeakerOff /> : <AppIcon name="play" size={28} color="white" fill="white" />}
         </button>
@@ -117,7 +121,7 @@ function ReelItem({ index, reel, active, near, muted, onToggleMute }: { index: n
 
       {/* Side actions */}
       <div style={{ position: "absolute", right: 12, bottom: "calc(110px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", gap: 18, zIndex: 2 }}>
-        {reel.videoUrl && <SideBtn label={muted ? "Sound off" : "Sound on"} onClick={onToggleMute}>{muted ? <SpeakerOff /> : <SpeakerOn />}</SideBtn>}
+        {useVideo && <SideBtn label={muted ? "Sound off" : "Sound on"} onClick={onToggleMute}>{muted ? <SpeakerOff /> : <SpeakerOn />}</SideBtn>}
         <SideBtn label="Share" onClick={share}><AppIcon name="share" size={24} color="white" /></SideBtn>
         {reel.permalink && (
           <a href={reel.permalink} target="_blank" rel="noopener noreferrer" aria-label="Open on Instagram" style={sideStyle}>

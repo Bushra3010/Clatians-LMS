@@ -27,8 +27,10 @@ async function saveSetting(key: string, value: string) {
   await db.prepare("INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value").run(key, value);
 }
 
-export async function instagramStatus(): Promise<{ connected: boolean; username: string; syncedAt: string; error: string }> {
+export async function instagramStatus(): Promise<{ connected: boolean; username: string; syncedAt: string; error: string; tokenKind: string; canExtend: boolean }> {
   return {
+    tokenKind: await setting("instagram_token_kind"),
+    canExtend: !!(process.env.META_APP_ID && process.env.META_APP_SECRET),
     connected: !!(await setting("instagram_token")),
     username: await setting("instagram_username"),
     syncedAt: await setting("instagram_synced_at"),
@@ -37,9 +39,11 @@ export async function instagramStatus(): Promise<{ connected: boolean; username:
 }
 
 /** Save a token the admin pasted, after checking it works. */
-export async function connectInstagram(token: string): Promise<{ ok: boolean; error?: string; username?: string }> {
-  const t = token.trim();
+export async function connectInstagram(pasted: string): Promise<{ ok: boolean; error?: string; username?: string }> {
+  const t = pasted.trim();
   if (!t) return { ok: false, error: "Paste the access token." };
+  let token = t;
+  let kind = isIgToken(t) ? "instagram" : "short";
   let me: { username?: string } = {};
   let igId = "";
   if (isIgToken(t)) {
@@ -47,11 +51,18 @@ export async function connectInstagram(token: string): Promise<{ ok: boolean; er
     if (!res?.ok) return { ok: false, error: `Instagram didn't accept this token${await metaError(res)}. Check it was copied fully.` };
     me = await res.json() as { username?: string };
   } else {
-    // Facebook-style token: reach @clatians through the Facebook Page it's linked to.
-    const found = await findViaPages(t);
-    if (found) { me = { username: found.username }; igId = found.id; }
+    // Facebook-style token: make it long-lived first (needs the Meta app's ID and
+    // secret in Vercel), then reach @clatians through the Facebook Page it's linked
+    // to. That Page's token, taken from a long-lived user token, never expires.
+    const long = await exchangeLongLived(t);
+    if (long) { token = long; kind = "long"; }
+    const found = await findViaPages(token);
+    if (found) {
+      me = { username: found.username }; igId = found.id;
+      if (long && found.pageToken) { token = found.pageToken; kind = "page"; }
+    }
     else {
-      const res = await fetch(`${FB_API}/${INSTAGRAM_USER_ID}?fields=username&access_token=${encodeURIComponent(t)}`, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+      const res = await fetch(`${FB_API}/${INSTAGRAM_USER_ID}?fields=username&access_token=${encodeURIComponent(token)}`, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
       if (!res?.ok) {
         return { ok: false, error: `This token can't see @${INSTAGRAM_HANDLE}${await metaError(res)}. Generate it with the pages_show_list, pages_read_engagement and instagram_basic permissions, and choose the CLATians Facebook Page (linked to @${INSTAGRAM_HANDLE}) in the popup.` };
       }
@@ -64,7 +75,8 @@ export async function connectInstagram(token: string): Promise<{ ok: boolean; er
     return { ok: false, error: `This token is for @${me.username ?? "another account"}. Generate it while logged in to @${INSTAGRAM_HANDLE}.` };
   }
   await saveSetting("instagram_user_id", igId);
-  await saveSetting("instagram_token", t);
+  await saveSetting("instagram_token", token);
+  await saveSetting("instagram_token_kind", kind);
   await saveSetting("instagram_token_refreshed", new Date().toISOString());
   await saveSetting("instagram_username", me.username ?? "");
   await saveSetting("instagram_error", "");
@@ -80,16 +92,31 @@ async function metaError(res: Response | null): Promise<string> {
 }
 
 /** Find @clatians among the Facebook Pages this token manages (each Page's linked Instagram account). */
-async function findViaPages(token: string): Promise<{ id: string; username: string } | null> {
-  const res = await fetch(`${FB_API}/me/accounts?fields=instagram_business_account{id,username}&limit=100&access_token=${encodeURIComponent(token)}`, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+/**
+ * Swap a short-lived Facebook token (1–2 hours) for a 60-day one. Needs
+ * META_APP_ID and META_APP_SECRET (Meta app ▸ App settings ▸ Basic) in Vercel;
+ * returns null without them.
+ */
+async function exchangeLongLived(token: string): Promise<string | null> {
+  const id = process.env.META_APP_ID, secret = process.env.META_APP_SECRET;
+  if (!id || !secret) return null;
+  const url = `${FB_API}/oauth/access_token?grant_type=fb_exchange_token&client_id=${encodeURIComponent(id)}&client_secret=${encodeURIComponent(secret)}&fb_exchange_token=${encodeURIComponent(token)}`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  if (!res?.ok) { console.error("instagram token exchange", await metaError(res)); return null; }
+  return ((await res.json()) as { access_token?: string }).access_token ?? null;
+}
+
+async function findViaPages(token: string): Promise<{ id: string; username: string; pageToken: string } | null> {
+  const res = await fetch(`${FB_API}/me/accounts?fields=access_token,instagram_business_account{id,username}&limit=100&access_token=${encodeURIComponent(token)}`, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
   if (!res?.ok) return null;
-  const j = await res.json() as { data?: { instagram_business_account?: { id: string; username?: string } }[] };
-  const hit = (j.data ?? []).map((p) => p.instagram_business_account).find((a) => (a?.username ?? "").toLowerCase() === INSTAGRAM_HANDLE);
-  return hit ? { id: hit.id, username: hit.username ?? INSTAGRAM_HANDLE } : null;
+  const j = await res.json() as { data?: { access_token?: string; instagram_business_account?: { id: string; username?: string } }[] };
+  const page = (j.data ?? []).find((p) => (p.instagram_business_account?.username ?? "").toLowerCase() === INSTAGRAM_HANDLE);
+  const hit = page?.instagram_business_account;
+  return hit ? { id: hit.id, username: hit.username ?? INSTAGRAM_HANDLE, pageToken: page?.access_token ?? "" } : null;
 }
 
 export async function disconnectInstagram() {
-  for (const k of ["instagram_token", "instagram_token_refreshed", "instagram_username", "instagram_user_id", "instagram_synced_at", "instagram_error"]) {
+  for (const k of ["instagram_token", "instagram_token_refreshed", "instagram_token_kind", "instagram_username", "instagram_user_id", "instagram_synced_at", "instagram_error"]) {
     await db.prepare("DELETE FROM app_settings WHERE key = ?").run(k);
   }
 }
@@ -124,8 +151,12 @@ export async function syncInstagram(force = false): Promise<{ ok: boolean; added
     : `${FB_API}/${(await setting("instagram_user_id")) || INSTAGRAM_USER_ID}/media?fields=${fields}&limit=40&access_token=${encodeURIComponent(token)}`;
   const res = await fetch(url, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
   if (!res?.ok) {
-    const msg = res ? `Instagram error ${res.status}` : "Couldn't reach Instagram";
-    await saveSetting("instagram_error", `${msg} — reconnect in Admin ▸ Reels if this keeps happening.`);
+    const why = await metaError(res);
+    const expired = /expired|session|validating access token/i.test(why);
+    const msg = res ? `Instagram error ${res.status}${why}` : "Couldn't reach Instagram";
+    await saveSetting("instagram_error", expired
+      ? `The access token has expired${why}. Paste a new token in Admin ▸ Reels (see the steps for a token that doesn't expire).`
+      : `${msg} — reconnect in Admin ▸ Reels if this keeps happening.`);
     return { ok: false, error: msg };
   }
   const { data = [] } = await res.json() as { data?: Media[] };
@@ -160,6 +191,6 @@ export async function listReels(includeHidden = false): Promise<(Reel & { hidden
   ).all() as { id: string; source: string; video_url: string; thumb_url: string; permalink: string; caption: string; posted_at: string; hidden: number }[];
   return rows.map((r) => ({
     id: r.id, source: r.source, videoUrl: r.video_url, thumbUrl: r.thumb_url, permalink: r.permalink,
-    caption: r.caption, postedAt: r.posted_at, embedUrl: r.video_url ? "" : embedFor(r.permalink), hidden: r.hidden === 1,
+    caption: r.caption, postedAt: r.posted_at, embedUrl: embedFor(r.permalink), hidden: r.hidden === 1,
   }));
 }
