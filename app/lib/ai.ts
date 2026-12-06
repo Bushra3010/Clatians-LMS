@@ -9,7 +9,7 @@ declare global {
   // eslint-disable-next-line no-var
   var __genai: GoogleGenAI | undefined;
 }
-const MODEL = "gemini-2.5-flash";
+const MODEL = "gemini-3.8-flash";
 
 /** True only when an API key is configured, so the UI can degrade gracefully. */
 export function aiConfigured(): boolean {
