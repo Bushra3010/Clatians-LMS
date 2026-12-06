@@ -7,6 +7,7 @@ import type { BatchDetails } from "../lib/catalog/batches";
 import { WebsiteBatchHero, WebsiteBatchBody, WebsiteBatchStickyBar } from "./WebsiteBatch";
 import { AppIcon, courseIconName, type IconName } from "./AppIcon";
 import * as kit from "./ui/kit";
+import { useInStudentApp } from "../lib/in-app";
 
 /** A cohort of a course — what a student actually joins and pays for. */
 export type CatalogBatch = {
@@ -168,6 +169,7 @@ export default function CoursesScreen({ catalog, onEnroll, onEnrollBatch, onOpen
   const [error, setError] = useState("");
   const [showAbout, setShowAbout] = useState(false);
   const [courseSel, setCourseSel] = useState<string | null>(null);
+  const inApp = useInStudentApp();
 
   const shown = browsable.filter((c) => c.category === mode);
 
@@ -444,6 +446,24 @@ export default function CoursesScreen({ catalog, onEnroll, onEnrollBatch, onOpen
     const price = targetPrice(t);
     const gst = Math.round(price * 0.18);
     const total = price + gst;
+    // Play Store build: paid enrolment isn't offered inside the app (Play Billing rules).
+    if (inApp && price > 0) {
+      return (
+        <div style={{ ...kit.page, minHeight: "100vh" }}>
+          <kit.ScreenHeader title={targetName(t)} subtitle="Enrolment" onBack={back} />
+          <div style={kit.body}>
+            <div style={{ ...kit.card, padding: 18, textAlign: "center" }}>
+              <AppIcon name="check" size={28} color="var(--blue)" strokeWidth={2.4} />
+              <p style={{ margin: "10px 0 6px", fontSize: 15, fontWeight: 800, color: "var(--ink)" }}>Enrolment isn&apos;t available in the app</p>
+              <p style={{ margin: 0, fontSize: 13, color: "var(--ink-soft)", lineHeight: 1.5 }}>
+                Courses you&apos;re already enrolled in open in My Learning. Free courses can be joined right here.
+              </p>
+              <button onClick={back} className="press" style={{ ...kit.primaryBtn, marginTop: 14, width: "100%", justifyContent: "center" }}>Back</button>
+            </div>
+          </div>
+        </div>
+      );
+    }
     const subtitle = t.kind === "batch"
       ? [t.course.name, t.batch.duration].filter(Boolean).join(" · ")
       : `${t.course.contentCount} study items · ${t.course.classCount} classes`;

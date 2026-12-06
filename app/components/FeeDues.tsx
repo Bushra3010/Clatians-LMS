@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AppIcon } from "./AppIcon";
 import { startInstallmentCheckoutAction, verifyCheckoutAction } from "../lib/payment-actions";
 import { openRazorpayCheckout } from "../lib/razorpay-checkout";
+import { useInStudentApp } from "../lib/in-app";
 
 /** A fee installment as the student / parent sees it (fine worked out on the server). */
 export type FeeDue = {
@@ -32,6 +33,7 @@ async function payDue(id: string): Promise<{ ok: boolean; error?: string }> {
 function DueRow({ d, onPaid }: { d: FeeDue; onPaid: () => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const inApp = useInStudentApp(); // Play Store build: no in-app payments
   const pay = async () => {
     setBusy(true); setErr("");
     const r = await payDue(d.id);
@@ -53,9 +55,9 @@ function DueRow({ d, onPaid }: { d: FeeDue; onPaid: () => void }) {
           {d.fine > 0 && <span style={{ display: "block", fontSize: 11, color: "#DC2626", fontWeight: 700 }}>incl. {inr(d.fine)} fine</span>}
         </span>
       </div>
-      <button onClick={pay} disabled={busy} style={{ width: "100%", marginTop: 10, border: "none", borderRadius: 11, padding: 11, fontSize: 13.5, fontWeight: 800, color: "white", cursor: busy ? "default" : "pointer", opacity: busy ? 0.7 : 1, background: d.overdue ? "linear-gradient(135deg,#DC2626,#B91C1C)" : "linear-gradient(135deg,var(--blue-dark),var(--blue))" }}>
+      {!inApp && <button onClick={pay} disabled={busy} style={{ width: "100%", marginTop: 10, border: "none", borderRadius: 11, padding: 11, fontSize: 13.5, fontWeight: 800, color: "white", cursor: busy ? "default" : "pointer", opacity: busy ? 0.7 : 1, background: d.overdue ? "linear-gradient(135deg,#DC2626,#B91C1C)" : "linear-gradient(135deg,var(--blue-dark),var(--blue))" }}>
         {busy ? "Opening payment…" : `Pay ${inr(d.total)} now`}
-      </button>
+      </button>}
       {err && <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--error-text)" }}>{err}</p>}
     </div>
   );
@@ -81,6 +83,7 @@ export function FeeDuePopup({ dues, who = "your" }: { dues: FeeDue[]; who?: stri
   const overdue = dues.filter((d) => d.overdue);
   const key = "fee-popup-later:" + overdue.map((d) => d.id).join(",");
   const [hidden, setHidden] = useState(true);
+  const inApp = useInStudentApp();
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -91,7 +94,7 @@ export function FeeDuePopup({ dues, who = "your" }: { dues: FeeDue[]; who?: stri
     return () => clearTimeout(t);
   }, [key]);
 
-  if (!overdue.length || hidden) return null;
+  if (!overdue.length || hidden || inApp) return null;
   const total = overdue.reduce((n, d) => n + d.total, 0);
   const fines = overdue.reduce((n, d) => n + d.fine, 0);
   const later = () => { try { sessionStorage.setItem(key, "1"); } catch { /* storage blocked */ } setHidden(true); };

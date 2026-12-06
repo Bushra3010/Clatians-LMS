@@ -66,6 +66,13 @@ export async function logoutAction() {
   redirect(user?.role === "admin" ? "/admin/login" : "/login", RedirectType.replace);
 }
 
+/** The fixed code for the app-store review account, or null for everyone else. */
+function reviewLogin(email: string): string | null {
+  const reviewEmail = (process.env.REVIEW_LOGIN_EMAIL ?? "").trim().toLowerCase();
+  const reviewCode = (process.env.REVIEW_LOGIN_CODE ?? "").replace(/\D/g, "");
+  return reviewEmail && reviewCode.length === 6 && email === reviewEmail ? reviewCode : null;
+}
+
 /** Email codes work once Resend is set up (and always in local development). */
 function otpEnabled(): boolean {
   return emailConfigured() || process.env.NODE_ENV !== "production";
@@ -103,11 +110,16 @@ async function issueLoginCode(email: string, scope: LoginScope): Promise<CodeLog
     const wait = Math.ceil((OTP_RESEND_MS - (now - Number(prev.sent_at))) / 1000);
     return { step: "verify", email, error: `Please wait ${wait}s before asking for a new code.` };
   }
-  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  // App-store review account: Google's reviewers can't read our emails, so one
+  // configured address logs in with a fixed code instead (REVIEW_LOGIN_EMAIL +
+  // REVIEW_LOGIN_CODE, set only in the hosting dashboard). Everyone else gets a real code.
+  const review = reviewLogin(email);
+  const code = review ?? String(randomInt(0, 1_000_000)).padStart(6, "0");
   await db.prepare(
     `INSERT INTO login_otps (email, code_hash, expires_at, sent_at, attempts) VALUES (?, ?, ?, ?, 0)
      ON CONFLICT (email) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, sent_at = EXCLUDED.sent_at, attempts = 0`
   ).run(email, codeHash(email, code), now + OTP_TTL_MS, now);
+  if (review) return { step: "verify", email, info: "Enter the 6-digit code for this account." };
   const sent = await sendEmail({ to: email, ...otpEmail(user.name, code, "login") });
   if (!sent.ok) {
     await db.prepare("DELETE FROM login_otps WHERE email = ?").run(email);
@@ -158,12 +170,14 @@ async function issueCode(email: string, name: string, passwordHash: string): Pro
     const wait = Math.ceil((OTP_RESEND_MS - (now - Number(prev.sent_at))) / 1000);
     return { step: "verify", email, error: `Please wait ${wait}s before asking for a new code.` };
   }
-  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const review = reviewLogin(email); // review account can register without an inbox too
+  const code = review ?? String(randomInt(0, 1_000_000)).padStart(6, "0");
   await db.prepare(
     `INSERT INTO email_otps (email, code_hash, name, password, expires_at, sent_at, attempts) VALUES (?, ?, ?, ?, ?, ?, 0)
      ON CONFLICT (email) DO UPDATE SET code_hash = EXCLUDED.code_hash, name = EXCLUDED.name, password = EXCLUDED.password,
        expires_at = EXCLUDED.expires_at, sent_at = EXCLUDED.sent_at, attempts = 0`
   ).run(email, codeHash(email, code), name, passwordHash, now + OTP_TTL_MS, now);
+  if (review) return { step: "verify", email, info: "Enter the 6-digit code for this account." };
   const sent = await sendEmail({ to: email, ...otpEmail(name, code) });
   if (!sent.ok) {
     await db.prepare("DELETE FROM email_otps WHERE email = ?").run(email);
@@ -299,5 +313,21 @@ export async function selectCourseAction(courseId: string | null): Promise<{ ok:
     if (!exists) return { ok: false };
   }
   await db.prepare("UPDATE users SET selected_course_id = ? WHERE id = ?").run(id, user.id);
+  return { ok: true };
+}
+
+/**
+ * A student deletes their own account (Google Play requires in-app deletion).
+ * They confirm by typing DELETE. The user row goes; rows that belong to the
+ * student cascade away, and payment/attendance records keep only a null user
+ * (ON DELETE SET NULL) for the institute's accounts.
+ */
+export async function deleteMyAccountAction(confirm: string): Promise<{ ok: boolean; error?: string }> {
+  const user = await auth();
+  if (!user) return { ok: false, error: "Please log in again." };
+  if (user.role !== "student") return { ok: false, error: "Staff accounts are removed by an administrator." };
+  if (String(confirm ?? "").trim().toUpperCase() !== "DELETE") return { ok: false, error: "Type DELETE to confirm." };
+  await db.prepare("DELETE FROM users WHERE id = ?").run(user.id);
+  await destroySession();
   return { ok: true };
 }

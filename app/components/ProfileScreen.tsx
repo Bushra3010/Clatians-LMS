@@ -1,7 +1,9 @@
 "use client";
 
 import type { StudentProfile } from "../StudentApp";
+import { useState } from "react";
 import { AppIcon, type IconName } from "./AppIcon";
+import { deleteMyAccountAction } from "../lib/session-actions";
 import { card, ScreenHeader, IconTile, HeroCard, heroStrip, SectionTitle, type Tone } from "./ui/kit";
 
 export type ProfileMenuKey = "progress" | "planner" | "notes" | "ai-tutor" | "refer" | "courses" | "browse-courses" | "tests" | "saved" | "payments" | "certificates" | "achievements" | "notifications" | "help" | "settings";
@@ -137,9 +139,48 @@ export default function ProfileScreen({ profile, onLogout, onClose, onMenu }: Pr
           <AppIcon name="logout" size={18} />
           Logout
         </button>
+        <DeleteAccount />
         <p style={{ textAlign: "center", fontSize: 11.5, color: "var(--text-muted)", marginTop: 14 }}>
           CLATians LMS v1.0.0
         </p>
+      </div>
+    </div>
+  );
+}
+
+/** Permanently delete the student's own account (asks them to type DELETE). */
+function DeleteAccount() {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const go = async () => {
+    setBusy(true); setErr("");
+    const r = await deleteMyAccountAction(text);
+    if (r.ok) { window.location.replace("/login"); return; }
+    setBusy(false); setErr(r.error ?? "Couldn't delete the account.");
+  };
+  if (!open) {
+    return (
+      <button onClick={() => setOpen(true)} className="press" style={{ width: "100%", marginTop: 10, background: "none", border: "none", color: "var(--text-muted)", fontSize: 13, fontWeight: 700, textDecoration: "underline", cursor: "pointer", padding: 8 }}>
+        Delete my account
+      </button>
+    );
+  }
+  return (
+    <div style={{ marginTop: 12, border: "1.5px solid #FECACA", background: "#FEF6F6", borderRadius: 14, padding: 14 }}>
+      <p style={{ margin: "0 0 6px", fontSize: 14, fontWeight: 800, color: "#B91C1C" }}>Delete your account?</p>
+      <p style={{ margin: "0 0 10px", fontSize: 12.5, color: "var(--ink-soft)", lineHeight: 1.5 }}>
+        This permanently removes your profile, progress, doubts, notes and test history. It can&apos;t be undone. Type DELETE to confirm.
+      </p>
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="DELETE" aria-label="Type DELETE to confirm" autoCapitalize="characters"
+        style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 10, border: "1.5px solid var(--line)", fontSize: 14 }} />
+      {err && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#B91C1C" }}>{err}</p>}
+      <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+        <button onClick={() => { setOpen(false); setText(""); setErr(""); }} disabled={busy} className="press" style={{ flex: 1, padding: 11, borderRadius: 11, border: "1.5px solid var(--line)", background: "white", fontWeight: 800, cursor: "pointer" }}>Cancel</button>
+        <button onClick={go} disabled={busy || text.trim().toUpperCase() !== "DELETE"} className="press" style={{ flex: 1, padding: 11, borderRadius: 11, border: "none", background: "#DC2626", color: "white", fontWeight: 800, cursor: "pointer", opacity: busy || text.trim().toUpperCase() !== "DELETE" ? 0.6 : 1 }}>
+          {busy ? "Deleting…" : "Delete forever"}
+        </button>
       </div>
     </div>
   );

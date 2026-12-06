@@ -4,6 +4,7 @@ import { db } from "./db";
 import { requireRole } from "./auth";
 import { quoteFor, fulfil, newInvoiceNo, completeOrder, payInstallment, type Kind } from "./payments";
 import { fineRule, computeDue } from "./fees";
+import { isStudentApp } from "./student-app";
 import { razorpayConfigured, razorpayKeyId, createOrder, fetchPayment, verifyCheckoutSignature } from "./razorpay";
 
 /**
@@ -31,6 +32,7 @@ export async function startCheckoutAction(kind: Kind, targetId: string, method =
   const pay = METHODS.has(method) ? method : "upi";
 
   // Free (or fully covered by referral credit): unlock straight away.
+  if (q.amount > 0 && await isStudentApp()) return { ok: false, error: "Enrolment isn't available in the app." };
   if (q.amount === 0) {
     const invoiceNo = newInvoiceNo();
     await fulfil(user.id, q, { method: q.discount > 0 ? "referral" : "free", invoiceNo });
@@ -96,6 +98,7 @@ export async function verifyCheckoutAction(input: { orderId: string; paymentId: 
  */
 export async function startInstallmentCheckoutAction(installmentId: string): Promise<CheckoutStart> {
   const user = await requireRole(["student", "parent"]);
+  if (await isStudentApp()) return { ok: false, error: "Fee payment isn't available in the app." };
   const inst = await db.prepare("SELECT id, user_id, title, amount, due_date, course_id, status FROM fee_installments WHERE id = ?").get(String(installmentId ?? "")) as
     { id: string; user_id: string; title: string; amount: number; due_date: string; course_id: string | null; status: string } | undefined;
   if (!inst || inst.status !== "pending") return { ok: false, error: "This fee is already paid or no longer due." };
