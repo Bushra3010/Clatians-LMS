@@ -84,6 +84,7 @@ export default function FileUploadField({ accept, hint, name = "fileUrl" }: { ac
         className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-gold-600 file:px-4 file:py-2 file:text-white file:text-sm file:font-medium hover:file:bg-gold-700 file:cursor-pointer disabled:opacity-60"
       />
       {state.kind === "done" && <input type="hidden" name={name} value={state.url} />}
+      {state.kind === "done" && <input type="hidden" name={`${name}Name`} value={state.name} />}
 
       {state.kind === "uploading" && (
         <div className="mt-2">

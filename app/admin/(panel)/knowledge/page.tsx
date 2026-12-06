@@ -21,15 +21,15 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
   const totals = await db.prepare("SELECT (SELECT COUNT(*) FROM kb_chunks WHERE embedding = '') AS unindexed").get() as { unindexed: number };
   const hits = q ? await searchKnowledge(q) : [];
   const pyqYears = await db.prepare(
-    "SELECT year, COUNT(*)::int AS n FROM kb_docs WHERE kind = 'pyq' GROUP BY year ORDER BY year DESC NULLS LAST"
-  ).all() as { year: number | null; n: number }[];
+    "SELECT exam, year, COUNT(*)::int AS n FROM kb_docs WHERE kind = 'pyq' GROUP BY exam, year ORDER BY year DESC NULLS LAST, exam"
+  ).all() as { exam: string; year: number | null; n: number }[];
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-6xl space-y-6">
       <header>
         <h1 className="text-2xl font-semibold text-slate-900">AI Knowledge Base</h1>
         <p className="text-sm text-slate-500">
-          Add Notes and Questions under each subject, and previous-year papers under PYQ. The AI (Gemini) reads these first for everything — answering doubts, the AI Tutor, explanations, and writing new questions in the same pattern as your PYQs.
+          Upload PDFs — Notes and Questions under each subject, previous-year papers under PYQ — with a short description. The AI reads every PDF. The AI (Gemini) reads these first for everything — answering doubts, the AI Tutor, explanations, and writing new questions in the same pattern as your PYQs.
         </p>
         {!aiConfigured() && <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800">The AI is off until GEMINI_API_KEY is added in Vercel.</p>}
         {aiConfigured() && Number(totals.unindexed) > 0 && (
@@ -45,13 +45,13 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-lg font-semibold">PYQ — Previous Year Papers</p>
-            <p className="text-sm text-blue-100">Year-wise CLAT papers, all sections together. The AI uses them for every subject.</p>
+            <p className="text-sm text-blue-100">Upload previous-year papers (PDF) by exam and year, all sections together. The AI uses them for every subject.</p>
           </div>
           <span className="rounded-lg bg-white text-blue-700 text-sm font-semibold px-4 py-2">Open PYQ →</span>
         </div>
         {pyqYears.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
-            {pyqYears.map((y) => <span key={y.year ?? "none"} className="rounded-md bg-white/15 px-2.5 py-1 text-xs font-semibold">{y.year ? `CLAT ${y.year}` : "Year not set"} · {y.n}</span>)}
+            {pyqYears.map((y) => <span key={`${y.exam}-${y.year}`} className="rounded-md bg-white/15 px-2.5 py-1 text-xs font-semibold">{[y.exam, y.year].filter(Boolean).join(" ") || "Not set"} · {y.n}</span>)}
           </div>
         )}
       </Link>
@@ -113,7 +113,7 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
               {hits.map((h, i) => (
                 <li key={i} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
                   <p className="text-xs font-semibold text-slate-700">
-                    {i + 1}. <span className="rounded bg-blue-100 text-blue-800 px-1.5 py-0.5 mr-1">{kindLabel(h.kind, h.year)}</span>
+                    {i + 1}. <span className="rounded bg-blue-100 text-blue-800 px-1.5 py-0.5 mr-1">{kindLabel(h.kind, h.year, h.exam)}</span>
                     {h.subject ? `${h.subject} · ` : ""}{h.title}{h.topic ? ` › ${h.topic}` : ""}
                   </p>
                   <p className="text-xs text-slate-600 mt-1 line-clamp-3 whitespace-pre-wrap">{h.content}</p>

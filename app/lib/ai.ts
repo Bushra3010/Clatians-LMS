@@ -557,3 +557,30 @@ Avoid extremely obscure words — prefer words that realistically appear in CLAT
     return { words: [], error: friendlyAiError(err) };
   }
 }
+
+/**
+ * Read a PDF with Gemini — for scanned papers and notes whose pages are
+ * images, so ordinary text extraction finds nothing. Returns the transcribed
+ * text, or "" when AI is off or the call fails.
+ */
+export async function readPdfWithAi(bytes: Uint8Array, fileName: string): Promise<string> {
+  if (!aiConfigured()) return "";
+  const prompt = "Transcribe this document into plain text for a CLAT study knowledge base. Keep every passage, question, option, answer key and explanation, in order. Mark questions as Q1., Q2. … and options as (a) (b) (c) (d). Use simple Markdown only for headings. No commentary.";
+  try {
+    const blob = new Blob([bytes as BlobPart], { type: "application/pdf" });
+    // Small files go inline; bigger ones through Gemini's file upload.
+    const part = bytes.byteLength <= 15 * 1024 * 1024
+      ? { inlineData: { mimeType: "application/pdf", data: Buffer.from(bytes).toString("base64") } }
+      : await ai().files.upload({ file: blob, config: { mimeType: "application/pdf", displayName: fileName.slice(0, 100) } })
+          .then((f) => ({ fileData: { mimeType: "application/pdf", fileUri: f.uri ?? "" } }));
+    const res = await ai().models.generateContent({
+      model: MODEL,
+      config: { maxOutputTokens: 65_000, temperature: 0, httpOptions: { timeout: 240_000 } },
+      contents: [{ role: "user", parts: [part, { text: prompt }] }],
+    });
+    return res.text?.trim() ?? "";
+  } catch (e) {
+    console.error("readPdfWithAi error:", e);
+    return "";
+  }
+}

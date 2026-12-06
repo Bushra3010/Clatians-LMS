@@ -209,6 +209,13 @@ const SCHEMA = `
   ALTER TABLE kb_docs ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'note';
   ALTER TABLE kb_docs ADD COLUMN IF NOT EXISTS year INTEGER;
   CREATE INDEX IF NOT EXISTS kb_docs_subject ON kb_docs (subject, kind);
+  -- Entries are uploaded PDFs (body = the PDF's text) with a short description;
+  -- PYQs also name their exam (CLAT, AILET…).
+  ALTER TABLE kb_docs ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
+  ALTER TABLE kb_docs ADD COLUMN IF NOT EXISTS file_url TEXT NOT NULL DEFAULT '';
+  ALTER TABLE kb_docs ADD COLUMN IF NOT EXISTS file_name TEXT NOT NULL DEFAULT '';
+  ALTER TABLE kb_docs ADD COLUMN IF NOT EXISTS pages INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE kb_docs ADD COLUMN IF NOT EXISTS exam TEXT NOT NULL DEFAULT '';
   -- The course a student has picked in the app (before or without buying it);
   -- it heads their home screen. Enrolled courses take precedence.
   ALTER TABLE users ADD COLUMN IF NOT EXISTS selected_course_id TEXT REFERENCES courses(id) ON DELETE SET NULL;

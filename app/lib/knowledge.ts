@@ -38,11 +38,23 @@ export const KB_KINDS: { kind: KbKind; label: string }[] = [
   { kind: "question", label: "Questions" },
   { kind: "pyq", label: "PYQ" },
 ];
-export type KbDocInput = { title: string; courseId: string | null; subject: string; topic: string; body: string; kind: KbKind; year: number | null };
+export type KbDocInput = {
+  title: string; courseId: string | null; subject: string; topic: string; kind: KbKind; year: number | null;
+  /** The PDF's text (what the AI reads). */
+  body: string;
+  /** The admin's short description of the PDF. */
+  description: string;
+  fileUrl: string; fileName: string; pages: number;
+  /** PYQ only: CLAT, AILET… */
+  exam: string;
+};
 
-/** How a document is labelled for the AI, e.g. "PYQ 2024" or "Practice questions". */
-export function kindLabel(kind: string, year: number | null): string {
-  if (kind === "pyq") return year ? `PYQ ${year}` : "PYQ";
+/** Exams offered for PYQs (the admin can type another). */
+export const PYQ_EXAMS = ["CLAT", "AILET", "SLAT", "MH CET Law", "LSAT India", "CUET (Law)"];
+
+/** How a document is labelled for the AI, e.g. "PYQ CLAT 2024" or "Practice questions". */
+export function kindLabel(kind: string, year: number | null, exam = ""): string {
+  if (kind === "pyq") return ["PYQ", exam, year].filter(Boolean).join(" ");
   if (kind === "question") return "Practice questions";
   return "Notes";
 }
@@ -50,8 +62,8 @@ export function kindLabel(kind: string, year: number | null): string {
 async function writeChunks(docId: string, doc: KbDocInput) {
   await db.prepare("DELETE FROM kb_chunks WHERE doc_id = ?").run(docId);
   // The title, subject and topic go into every passage so searches on them match too.
-  const head = [kindLabel(doc.kind, doc.year), doc.subject, doc.title, doc.topic].filter(Boolean).join(" · ");
-  const parts = chunkText(doc.body).map((p) => `${head}\n${p}`);
+  const head = [kindLabel(doc.kind, doc.year, doc.exam), doc.subject, doc.title, doc.topic].filter(Boolean).join(" · ");
+  const parts = chunkText([doc.description, doc.body].filter(Boolean).join("\n\n")).map((p) => `${head}\n${p}`);
   const vecs = await embedTexts(parts, "RETRIEVAL_DOCUMENT");
   for (let i = 0; i < parts.length; i++) {
     await db.prepare("INSERT INTO kb_chunks (id, doc_id, idx, content, embedding) VALUES (?, ?, ?, ?, ?)")
@@ -63,8 +75,9 @@ async function writeChunks(docId: string, doc: KbDocInput) {
 export async function createKbDoc(doc: KbDocInput, userId: string): Promise<string> {
   const id = newId();
   await db.prepare(
-    "INSERT INTO kb_docs (id, title, course_id, subject, topic, body, kind, year, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-  ).run(id, doc.title, doc.courseId, doc.subject, doc.topic, doc.body, doc.kind, doc.year, userId);
+    `INSERT INTO kb_docs (id, title, course_id, subject, topic, body, kind, year, description, file_url, file_name, pages, exam, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, doc.title, doc.courseId, doc.subject, doc.topic, doc.body, doc.kind, doc.year, doc.description, doc.fileUrl, doc.fileName, doc.pages, doc.exam, userId);
   await writeChunks(id, doc);
   return id;
 }
@@ -72,12 +85,14 @@ export async function createKbDoc(doc: KbDocInput, userId: string): Promise<stri
 export async function updateKbDoc(id: string, doc: KbDocInput, status: string): Promise<void> {
   await db.prepare(
     `UPDATE kb_docs SET title = ?, course_id = ?, subject = ?, topic = ?, body = ?, kind = ?, year = ?, status = ?,
+       description = ?, file_url = ?, file_name = ?, pages = ?, exam = ?,
        updated_at = to_char((now() at time zone 'utc'), 'YYYY-MM-DD HH24:MI:SS') WHERE id = ?`
-  ).run(doc.title, doc.courseId, doc.subject, doc.topic, doc.body, doc.kind, doc.year, status === "hidden" ? "hidden" : "active", id);
+  ).run(doc.title, doc.courseId, doc.subject, doc.topic, doc.body, doc.kind, doc.year, status === "hidden" ? "hidden" : "active",
+    doc.description, doc.fileUrl, doc.fileName, doc.pages, doc.exam, id);
   await writeChunks(id, doc);
 }
 
-export type KbHit = { title: string; subject: string; topic: string; content: string; kind: string; year: number | null };
+export type KbHit = { title: string; subject: string; topic: string; content: string; kind: string; year: number | null; exam: string };
 
 /** Add meaning vectors to passages saved before the AI key was set. Returns how many were done. */
 export async function backfillEmbeddings(limit = 400): Promise<number> {
@@ -110,24 +125,24 @@ export async function searchKnowledge(query: string, scope: { courseIds?: string
     // OR the words together so partial matches still rank; same-subject docs get a boost.
     const terms = q.split(/\s+/).filter((w) => w.length > 2).slice(0, 25).join(" OR ") || q;
     const rows = await db.prepare(
-      `SELECT d.title, d.subject, d.topic, d.kind, d.year, c.content,
+      `SELECT d.title, d.subject, d.topic, d.kind, d.year, d.exam, c.content,
               ts_rank(c.tsv, websearch_to_tsquery('english', ?)) * (CASE WHEN ? <> '' AND d.subject = ? THEN 1.6 ELSE 1 END) AS score
        FROM kb_chunks c JOIN kb_docs d ON d.id = c.doc_id
        WHERE d.status = 'active' AND ${courseFilter} AND c.tsv @@ websearch_to_tsquery('english', ?)
        ORDER BY score DESC LIMIT ?`
     ).all(terms, subject, subject, ...courses, terms, limit) as (KbHit & { score: number })[];
-    const wordHits = rows.map(({ title, subject: s, topic, content, kind, year }) => ({ title, subject: s, topic, content, kind, year }));
+    const wordHits = rows.map(({ title, subject: s, topic, content, kind, year, exam }) => ({ title, subject: s, topic, content, kind, year, exam }));
 
     // Meaning search (when the AI key is set): catches the same idea in different words.
     const qv = (await embedTexts([q], "RETRIEVAL_QUERY"))?.[0];
     if (!qv) return wordHits;
     const pool = await db.prepare(
-      `SELECT d.title, d.subject, d.topic, d.kind, d.year, c.content, c.embedding
+      `SELECT d.title, d.subject, d.topic, d.kind, d.year, d.exam, c.content, c.embedding
        FROM kb_chunks c JOIN kb_docs d ON d.id = c.doc_id
        WHERE d.status = 'active' AND ${courseFilter} AND c.embedding <> ''`
     ).all(...courses) as (KbHit & { embedding: string })[];
     const meaning = pool
-      .map((r) => ({ hit: { title: r.title, subject: r.subject, topic: r.topic, content: r.content, kind: r.kind, year: r.year }, score: cosine(qv, JSON.parse(r.embedding) as number[]) + (subject && r.subject === subject ? 0.04 : 0) }))
+      .map((r) => ({ hit: { title: r.title, subject: r.subject, topic: r.topic, content: r.content, kind: r.kind, year: r.year, exam: r.exam }, score: cosine(qv, JSON.parse(r.embedding) as number[]) + (subject && r.subject === subject ? 0.04 : 0) }))
       .filter((x) => x.score >= 0.55)
       .sort((a, b) => b.score - a.score);
     // Meaning matches first, then any word matches not already included.
@@ -152,7 +167,7 @@ export async function searchKnowledge(query: string, scope: { courseIds?: string
  * passages from the latest papers.
  */
 async function questionExamples(subject: string, query: string, limit = 4): Promise<KbHit[]> {
-  const cols = "d.title, d.subject, d.topic, d.kind, d.year, c.content";
+  const cols = "d.title, d.subject, d.topic, d.kind, d.year, d.exam, c.content";
   const own = subject ? (await db.prepare(
     `SELECT ${cols} FROM kb_docs d JOIN kb_chunks c ON c.doc_id = d.id AND c.idx = 0
      WHERE d.status = 'active' AND d.kind = 'question' AND lower(d.subject) = lower(?)
@@ -186,7 +201,7 @@ export async function knowledgeContext(query: string, scope: { courseIds?: strin
     for (const ex of await questionExamples(scope.subject ?? "", query)) if (!seen.has(ex.content)) hits.push(ex);
   }
   if (!hits.length) return "";
-  const blocks = hits.map((h) => `[${kindLabel(h.kind, h.year)}] ${h.title}${h.subject ? ` — ${h.subject}` : ""}${h.topic ? ` › ${h.topic}` : ""}\n${h.content}`).join("\n\n---\n\n");
+  const blocks = hits.map((h) => `[${kindLabel(h.kind, h.year, h.exam)}] ${h.title}${h.subject ? ` — ${h.subject}` : ""}${h.topic ? ` › ${h.topic}` : ""}\n${h.content}`).join("\n\n---\n\n");
   return `CLATIANS KNOWLEDGE BASE — CLATians faculty's own material, relevant to this request. Each item is tagged [Notes], [Practice questions] or [PYQ <year>] (previous-year CLAT questions):
 
 ${blocks}

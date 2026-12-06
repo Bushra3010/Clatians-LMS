@@ -1,10 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { db, newId } from "./db";
 import { requireAdmin } from "./auth";
 import { logAudit } from "./audit";
 import { createKbDoc, updateKbDoc, backfillEmbeddings, type KbDocInput, type KbKind } from "./knowledge";
+import { isOurFileUrl } from "./storage";
+import { saveUpload } from "./upload";
+import { pdfToText } from "./pdf-text";
 
 const KINDS: KbKind[] = ["note", "question", "pyq"];
 
@@ -52,44 +56,95 @@ export async function deleteKbSubjectAction(formData: FormData) {
   refresh();
 }
 
-// ── Notes, questions and PYQs ───────────────────────────────────────────
+// ── Notes, questions and PYQs (each an uploaded PDF) ───────────────────
 
-async function readDoc(formData: FormData): Promise<{ doc: KbDocInput; subjectId: string } | null> {
+type Pdf = { fileUrl: string; fileName: string; bytes: Uint8Array };
+
+/** The PDF sent with the form: uploaded straight to storage (its URL), or posted inline (local dev). */
+async function readPdf(formData: FormData): Promise<Pdf | null> {
+  const url = String(formData.get("fileUrl") ?? "");
+  const nameFromUrl = String(formData.get("fileUrlName") ?? "") || url.split("/").pop() || "document.pdf";
+  if (url && isOurFileUrl(url)) {
+    if (!/\.pdf$/i.test(nameFromUrl) && !/\.pdf$/i.test(url)) return null;
+    const res = await fetch(url, { signal: AbortSignal.timeout(60_000) }).catch(() => null);
+    if (!res?.ok) return null;
+    return { fileUrl: url, fileName: nameFromUrl, bytes: new Uint8Array(await res.arrayBuffer()) };
+  }
+  const file = formData.get("file");
+  if (file instanceof File && file.size > 0 && /\.pdf$/i.test(file.name)) {
+    const saved = await saveUpload(file);
+    if (!saved) return null;
+    return { fileUrl: saved, fileName: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+  }
+  return null;
+}
+
+async function readDoc(formData: FormData, existing?: KbDocInput): Promise<{ doc: KbDocInput; subjectId: string } | null> {
   const subjectId = String(formData.get("subjectId") ?? "");
   const kindRaw = String(formData.get("kind") ?? "note") as KbKind;
   const kind = KINDS.includes(kindRaw) ? kindRaw : "note";
-  // PYQs are whole papers (all subjects together), filed only by year.
+  // PYQs are whole papers (all subjects together), filed by exam and year.
   const subject = kind === "pyq"
     ? { name: "" }
     : await db.prepare("SELECT name FROM kb_subjects WHERE id = ?").get(subjectId) as { name: string } | undefined;
-  const title = String(formData.get("title") ?? "").trim().slice(0, 200);
-  const body = String(formData.get("body") ?? "").trim();
-  if (!subject || !title || !body) return null;
+  if (!subject) return null;
+
   const yearNum = Number(formData.get("year"));
   const year = kind === "pyq" && Number.isInteger(yearNum) && yearNum >= 2000 && yearNum <= 2100 ? yearNum : null;
+  const exam = kind === "pyq" ? String(formData.get("exam") ?? "").trim().slice(0, 60) : "";
+  const part = String(formData.get("title") ?? "").trim().slice(0, 200);
+  const title = kind === "pyq" ? [`${exam} ${year ?? ""}`.trim(), part].filter(Boolean).join(" — ") : part;
+  if (!title || (kind === "pyq" && (!exam || !year))) return null;
+
+  const pdf = await readPdf(formData);
+  if (!pdf && !existing) return null; // a new entry needs its PDF
+  let body = existing?.body ?? "", pages = existing?.pages ?? 0;
+  if (pdf) {
+    const read = await pdfToText(pdf.bytes, pdf.fileName);
+    body = read.text.slice(0, 400_000);
+    pages = read.pages;
+  }
   return {
     subjectId,
-    doc: { title, body: body.slice(0, 200_000), courseId: null, subject: subject.name, topic: String(formData.get("topic") ?? "").trim().slice(0, 150), kind, year },
+    doc: {
+      title, courseId: null, subject: subject.name, kind, year, exam, body, pages,
+      topic: String(formData.get("topic") ?? "").trim().slice(0, 150),
+      description: String(formData.get("description") ?? "").trim().slice(0, 4000),
+      fileUrl: pdf?.fileUrl ?? existing?.fileUrl ?? "",
+      fileName: pdf?.fileName ?? existing?.fileName ?? "",
+    },
   };
+}
+
+/** Back to the page the form was on, with a message to show. */
+function back(formData: FormData, msg: string): never {
+  const subjectId = String(formData.get("subjectId") ?? "") || "pyq";
+  const kind = String(formData.get("kind") ?? "note");
+  redirect(`/admin/knowledge/${encodeURIComponent(subjectId)}?tab=${encodeURIComponent(kind)}&msg=${encodeURIComponent(msg)}`);
 }
 
 export async function addKbDocAction(formData: FormData) {
   const admin = await requireAdmin();
   const r = await readDoc(formData);
-  if (!r) return;
+  if (!r) back(formData, String(formData.get("kind")) === "pyq" ? "missing-pyq" : "missing");
   await createKbDoc(r.doc, admin.id);
   await logAudit(admin, "Added to knowledge base", `${r.doc.subject || "PYQ"} · ${r.doc.title}`);
   refresh(r.subjectId);
+  back(formData, r.doc.body ? "added" : "unreadable");
 }
 
 export async function editKbDocAction(formData: FormData) {
   const admin = await requireAdmin();
   const id = String(formData.get("docId") ?? "");
-  const r = await readDoc(formData);
-  if (!id || !r) return;
+  const row = await db.prepare("SELECT body, pages, file_url, file_name FROM kb_docs WHERE id = ?").get(id) as { body: string; pages: number; file_url: string; file_name: string } | undefined;
+  if (!row) return;
+  const existing = { body: row.body, pages: row.pages, fileUrl: row.file_url, fileName: row.file_name } as KbDocInput;
+  const r = await readDoc(formData, existing);
+  if (!r) back(formData, "missing-edit");
   await updateKbDoc(id, r.doc, String(formData.get("status") ?? "active"));
-  await logAudit(admin, "Edited knowledge base", `${r.doc.subject} · ${r.doc.title}`);
+  await logAudit(admin, "Edited knowledge base", `${r.doc.subject || "PYQ"} · ${r.doc.title}`);
   refresh(r.subjectId);
+  back(formData, r.doc.body ? "saved" : "unreadable");
 }
 
 export async function setKbDocStatusAction(formData: FormData) {
