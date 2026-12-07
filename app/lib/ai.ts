@@ -29,10 +29,57 @@ function ai(): GoogleGenAI {
       // so a rate-limited or overloaded Gemini kept requests hanging until
       // Vercel killed them at 60s. Fail fast instead: callers show a friendly
       // error and log the real cause.
-      httpOptions: { timeout: 25_000, retryOptions: { attempts: 2 } },
+      httpOptions: { timeout: 25_000, retryOptions: { attempts: 1 } },
     });
   }
   return global.__genai;
+}
+
+/**
+ * Gemini's per-minute quota is shared by every student, so a few students
+ * asking at once get "429 Too Many Requests" (or "503 overloaded"). Instead of
+ * failing at once, wait a moment with a random stagger (so the retries don't
+ * collide again) and try up to 3 more times. If GEMINI_FALLBACK_MODEL is set,
+ * the last tries use that model, which has its own separate quota.
+ */
+const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL?.trim() || "";
+const RETRY_DELAYS_MS = [800, 2000, 4500];
+
+function errInfo(err: unknown) {
+  const status = (err as { status?: number })?.status;
+  const msg = String((err as { message?: string })?.message ?? err ?? "");
+  return { status, msg };
+}
+function isRateLimited(err: unknown) {
+  const { status, msg } = errInfo(err);
+  return status === 429 || /RESOURCE_EXHAUSTED|Too Many Requests|rate.?limit/i.test(msg);
+}
+function isOverloaded(err: unknown) {
+  const { status, msg } = errInfo(err);
+  return status === 503 || status === 500 || /overloaded|UNAVAILABLE|high demand/i.test(msg);
+}
+const isDailyQuota = (err: unknown) => /per ?day|PerDay/i.test(errInfo(err).msg);
+
+async function withAiRetry<T>(call: (model: string) => Promise<T>): Promise<T> {
+  let last: unknown;
+  for (let i = 0; i <= RETRY_DELAYS_MS.length; i++) {
+    const model = i >= 2 && FALLBACK_MODEL ? FALLBACK_MODEL : MODEL;
+    try {
+      return await call(model);
+    } catch (err) {
+      last = err;
+      const transient = (isRateLimited(err) && !isDailyQuota(err)) || isOverloaded(err);
+      if (!transient || i === RETRY_DELAYS_MS.length) throw err;
+      await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[i] + Math.random() * 700));
+    }
+  }
+  throw last;
+}
+
+type GenerateParams = Parameters<GoogleGenAI["models"]["generateContent"]>[0];
+/** generateContent with the retry above. */
+function generate(params: GenerateParams) {
+  return withAiRetry((model) => ai().models.generateContent({ ...params, model: params.model === MODEL ? model : params.model }));
 }
 
 /** Add the CLATians knowledge-base block (see knowledge.ts) to a system prompt. */
@@ -97,7 +144,7 @@ Ground rules:
  */
 export async function runTutor(history: ChatMsg[], role: Role, profile?: string | null, kb?: string): Promise<string> {
   const system = withKb(profile ? `${tutorSystem(role)}\n\n${profile}` : tutorSystem(role), kb);
-  const res = await ai().models.generateContent({
+  const res = await generate({
     model: MODEL,
     config: {
       systemInstruction: system,
@@ -135,19 +182,21 @@ export type GeneratedMCQ = {
 export type GenerateResult = { questions: GeneratedMCQ[]; error?: string };
 
 /** Turn a raw Gemini/SDK error into a short, teacher-friendly message. */
-function friendlyAiError(err: unknown): string {
-  const status = (err as { status?: number })?.status;
-  const msg = String((err as { message?: string })?.message ?? err ?? "");
-  if (status === 429 || /RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(msg)) {
-    return "Daily AI limit reached — the free Gemini tier allows 20 generations per day. Enable billing on the Google AI project, or try again tomorrow.";
+export function friendlyAiError(err: unknown): string {
+  const { status, msg } = errInfo(err);
+  if (isRateLimited(err) && isDailyQuota(err)) {
+    return "Today's AI limit is used up. Please try again tomorrow — or ask an admin to enable billing on the Google AI project for higher limits.";
+  }
+  if (isRateLimited(err)) {
+    return "Lots of students are using AI right now — please try again in a few seconds.";
   }
   if (status === 401 || status === 403 || /API key|permission|unauthenticated/i.test(msg)) {
     return "The AI key was rejected. An admin needs to check GEMINI_API_KEY.";
   }
-  if (status === 503 || /overloaded|unavailable/i.test(msg)) {
+  if (isOverloaded(err)) {
     return "The AI service is busy right now — please try again in a moment.";
   }
-  return "Couldn't generate questions right now — please try again in a moment.";
+  return "Couldn't generate this right now — please try again in a moment.";
 }
 
 /**
@@ -171,7 +220,7 @@ Rules:
 - Keep each question self-contained and unambiguous.`;
 
   try {
-    const res = await ai().models.generateContent({
+    const res = await generate({
       model: MODEL,
       config: {
         systemInstruction: withKb(
@@ -261,7 +310,7 @@ Explain in 4–7 short sentences:
 Plain text and simple Markdown only — no LaTeX. Be encouraging and concise.`;
 
   try {
-    const res = await ai().models.generateContent({
+    const res = await generate({
       model: MODEL,
       config: {
         systemInstruction: withKb(
@@ -314,7 +363,7 @@ As their CLAT mentor, write a short, motivating study plan:
 Keep it under ~180 words. Use short "## " headings and bullets. Be specific and encouraging — no fluff.`;
 
   try {
-    const res = await ai().models.generateContent({
+    const res = await generate({
       model: MODEL,
       config: {
         systemInstruction:
@@ -348,7 +397,7 @@ Draft a reply a CLAT faculty member could send, in a warm, direct teacher's voic
 - Plain text and simple Markdown only — no LaTeX. End with a one-line encouragement.`;
 
   try {
-    const res = await ai().models.generateContent({
+    const res = await generate({
       model: MODEL,
       config: {
         systemInstruction: withKb(
@@ -401,7 +450,7 @@ Rules:
 - Keep each question self-contained and unambiguous.`;
 
   try {
-    const res = await ai().models.generateContent({
+    const res = await generate({
       model: MODEL,
       config: {
         systemInstruction: withKb(
@@ -474,7 +523,7 @@ Produce a CLAT UG–focused current-affairs digest.
 Return JSON with a concise "title" and the digest as Markdown in "body".`;
 
   try {
-    const res = await ai().models.generateContent({
+    const res = await generate({
       model: MODEL,
       config: {
         systemInstruction: withKb(
@@ -519,7 +568,7 @@ For each word give: the word, a concise meaning (under 12 words), and one natura
 Avoid extremely obscure words — prefer words that realistically appear in CLAT reading passages and answer options.`;
 
   try {
-    const res = await ai().models.generateContent({
+    const res = await generate({
       model: MODEL,
       config: {
         systemInstruction: withKb("You are a CLAT English coach building vocabulary flashcards. Be accurate and natural.", kb),
@@ -573,7 +622,7 @@ export async function readPdfWithAi(bytes: Uint8Array, fileName: string): Promis
       ? { inlineData: { mimeType: "application/pdf", data: Buffer.from(bytes).toString("base64") } }
       : await ai().files.upload({ file: blob, config: { mimeType: "application/pdf", displayName: fileName.slice(0, 100) } })
           .then((f) => ({ fileData: { mimeType: "application/pdf", fileUri: f.uri ?? "" } }));
-    const res = await ai().models.generateContent({
+    const res = await generate({
       model: MODEL,
       config: { maxOutputTokens: 65_000, temperature: 0, httpOptions: { timeout: 240_000 } },
       contents: [{ role: "user", parts: [part, { text: prompt }] }],

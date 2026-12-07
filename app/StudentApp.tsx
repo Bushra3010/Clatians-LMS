@@ -62,7 +62,8 @@ import { openRazorpayCheckout } from "./lib/razorpay-checkout";
 import { startTestAction, submitAttemptAction, type StartResult, type SubmitResult } from "./lib/test-actions";
 import { getTopicAction, setTopicDoneAction, askTopicDoubtAction, type TopicDetail } from "./lib/topic-actions";
 import type { StudentResources } from "./lib/resource-types";
-import { pushBack, goBack } from "./lib/back-stack";
+import { pushBack, goBack, initBack } from "./lib/back-stack";
+import { clearOfflineCache } from "./components/OfflineSupport";
 
 export type DoubtItem = {
   id: string;
@@ -209,6 +210,16 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
     restore(target);
   };
   const back = () => goBack(() => restore({ ...navRef.current, detail: null, profile: false }));
+  // Back on a root screen: another tab (or a leftover sheet) goes to Home first; on Home it closes the app.
+  useEffect(() => {
+    initBack(() => {
+      const n = navRef.current;
+      if (n.screen === "home" && !n.detail && !n.profile) return false;
+      restore({ screen: "home", detail: null, profile: false });
+      return true;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const openDetail = (page: DetailPage) => navigate({ detail: page, profile: false });
   const closeDetail = back;
@@ -458,7 +469,7 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
         {showProfile && (
           <ProfileScreen
             profile={profile}
-            onLogout={() => { logoutAction(); }}
+            onLogout={() => { clearOfflineCache(); logoutAction(); }}
             onClose={back}
             onMenu={handleProfileMenu}
           />
@@ -476,7 +487,7 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
             onPredictor={() => openDetail("college-predictor")}
             onProfile={() => { if (!showProfile) navigate({ profile: true }); }}
             onSettings={() => openDetail("settings")}
-            onLogout={() => { logoutAction(); }}
+            onLogout={() => { clearOfflineCache(); logoutAction(); }}
           />
         )}
         {detailPage !== "test-take" && <TopBar onLogoClick={() => goScreen("home")} onBellClick={openNotifications} unreadCount={unreadCount} onPredictorClick={() => openDetail("college-predictor")}
@@ -668,7 +679,7 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
           )}
           {detailPage === "help" && <HelpSupportPage onBack={closeDetail} />}
           {detailPage === "settings" && (
-            <SettingsPage onBack={closeDetail} profile={profile} initialPrefs={notifyPrefs} onLogout={() => { logoutAction(); }} />
+            <SettingsPage onBack={closeDetail} profile={profile} initialPrefs={notifyPrefs} onLogout={() => { clearOfflineCache(); logoutAction(); }} />
           )}
 
           {/* ── Main screens ── */}

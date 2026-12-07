@@ -11,6 +11,11 @@
  * entry and we run the undo instead of leaving the page. In-app back buttons
  * call goBack(), which goes through the same history entry, so both paths
  * stay in step.
+ *
+ * Below every step sits one "guard" entry (depth 0). Popping past it means the
+ * student pressed back on a root screen: the root handler gets a chance to
+ * take one more step (e.g. another tab → Home), and only on Home does back
+ * close the app.
  */
 
 type Entry = {
@@ -21,32 +26,72 @@ type Entry = {
 
 const stack: Entry[] = [];
 let listening = false;
+/** Back on a root screen: return true if it took a step (e.g. went to Home), false to leave the app. */
+let rootHandler: (() => boolean) | null = null;
+
+const depthOf = (state: unknown): number => {
+  const d = (state as { lmsBack?: unknown } | null)?.lmsBack;
+  return typeof d === "number" ? d : -1;
+};
+
+function pushGuard() {
+  window.history.pushState({ lmsBack: 0, lmsGuard: true }, "");
+}
+
+/** Leave the app: close it inside the Android shell, or go back in a normal browser. */
+function leaveApp() {
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean; Plugins?: { App?: { exitApp?: () => void } } } }).Capacitor;
+  const exit = cap?.isNativePlatform?.() ? cap.Plugins?.App?.exitApp : undefined;
+  if (exit) exit();
+  else window.history.back();
+}
+
+/** A back press with no in-app step left to undo. */
+function atRoot(depth: number) {
+  if (rootHandler?.()) {
+    // It took a step (e.g. switched to Home) — keep a guard under the student again.
+    if (depth < 0) pushGuard();
+    return;
+  }
+  if (depth < 0) leaveApp();
+  else window.history.back(); // step off the guard, then leave on the next pop
+}
 
 function onPopState(e: PopStateEvent) {
-  const depth = typeof e.state?.lmsBack === "number" ? e.state.lmsBack : 0;
+  const depth = depthOf(e.state);
   if (depth > stack.length) {
-    // A browser "forward" into a step we can't redo — step straight back.
+    // A browser "forward" (or an old entry after a reload) — step straight back.
     window.history.back();
     return;
   }
-  while (stack.length > depth) {
+  // Undo steps down to `depth`, skipping any whose screen is gone, so one
+  // press always does exactly one visible thing.
+  while (stack.length > Math.max(depth, 0)) {
     const entry = stack.pop()!;
     if (entry.alive()) {
       entry.undo();
+      if (depth < 0) pushGuard(); // popped past the guard while undoing — restore it
       return;
     }
-    // A stale step (its screen is gone): skip it so the press isn't wasted.
-    if (stack.length === depth && depth > 0) {
+    if (stack.length === Math.max(depth, 0) && depth > 0) {
       window.history.back();
       return;
     }
   }
+  atRoot(depth);
 }
 
 function listen() {
   if (listening || typeof window === "undefined") return;
   window.addEventListener("popstate", onPopState);
   listening = true;
+  if (depthOf(window.history.state) !== 0) pushGuard();
+}
+
+/** Call once from the app shell: what back does on a root screen. */
+export function initBack(onRoot: () => boolean) {
+  rootHandler = onRoot;
+  listen();
 }
 
 /** Record a step the back gesture should undo. */
@@ -65,7 +110,7 @@ export function replaceBack(undo: () => void, alive: () => boolean = () => true)
 /** In-app back button: undo the latest step, or run `fallback` if there is none. */
 export function goBack(fallback?: () => void) {
   listen();
-  if (stack.length) window.history.back();
+  if (stack.some((e) => e.alive())) window.history.back();
   else fallback?.();
 }
 

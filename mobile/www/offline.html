@@ -1,24 +1,77 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>CLATians — offline</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <title>CLATians</title>
   <style>
-    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-      background: #EEF1FB; color: #0F1729; font-family: -apple-system, Roboto, sans-serif; text-align: center; padding: 24px; box-sizing: border-box; }
-    img { width: 180px; margin-bottom: 24px; }
-    h1 { font-size: 20px; margin: 0 0 8px; }
-    p { font-size: 14px; color: #5b6478; margin: 0 0 24px; line-height: 1.5; }
-    button { background: #0B5CFF; color: white; border: none; border-radius: 14px; padding: 13px 28px; font-size: 15px; font-weight: 700; }
+    :root { --blue: #0b5cff; --blue-dark: #0847c7; --gold: #f5a623; --gold-dark: #dd8f0d; --ink: #0f1729; --soft: #5b6478; --bg: #eef1fb; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body { background: var(--bg); color: var(--ink); font-family: -apple-system, Roboto, "Segoe UI", sans-serif;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 16px;
+      -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+    .wrap { width: 100%; max-width: 400px; }
+    .logo { display: block; width: 150px; margin: 0 auto 20px; }
+    .hero { position: relative; overflow: hidden; border-radius: 24px; padding: 22px 18px; color: white; text-align: center;
+      background: radial-gradient(circle at 100% 0%, rgba(245,166,35,.32), transparent 55%), radial-gradient(circle at 0% 100%, rgba(255,255,255,.14), transparent 50%), linear-gradient(150deg, var(--blue-dark) 0%, var(--blue-dark) 55%, var(--blue) 100%);
+      box-shadow: 0 10px 28px rgba(11,92,255,.26); }
+    .icon { width: 64px; height: 64px; border-radius: 20px; margin: 0 auto 14px; display: flex; align-items: center; justify-content: center;
+      background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.26); }
+    h1 { margin: 0 0 6px; font-size: 21px; font-weight: 700; }
+    h1 span { color: var(--gold); }
+    .hero p { margin: 0; font-size: 13.5px; color: rgba(255,255,255,.75); line-height: 1.5; }
+    .status { display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; padding: 8px 14px; border-radius: 999px;
+      background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.18); font-size: 12.5px; font-weight: 600; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); animation: pulse 1.4s infinite; }
+    @keyframes pulse { 50% { opacity: .35; } }
+    .card { margin-top: 14px; background: white; border: 1px solid #e6eaf5; border-radius: 18px; padding: 14px 16px; box-shadow: 0 2px 10px rgba(15,23,41,.06); }
+    .card b { display: block; font-size: 14px; margin-bottom: 8px; }
+    .card li { font-size: 13px; color: var(--soft); line-height: 1.55; margin-bottom: 4px; }
+    .card ul { margin: 0; padding-left: 18px; }
+    button { width: 100%; margin-top: 14px; border: none; border-radius: 14px; padding: 14px; font-size: 15px; font-weight: 800;
+      color: var(--blue-dark); background: linear-gradient(135deg, var(--gold), var(--gold-dark)); }
+    button:active { transform: scale(.98); }
   </style>
 </head>
 <body>
-  <div>
-    <img src="logo.png" alt="CLATians">
-    <h1>You're offline</h1>
-    <p>Check your internet connection and try again.</p>
-    <button onclick="location.href='https://lmsclat.netlify.app'">Try again</button>
+  <div class="wrap">
+    <img class="logo" src="logo.png" alt="CLATians">
+    <div class="hero">
+      <div class="icon">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16.1a5 5 0 0 1 7 0"/><line x1="12" y1="20" x2="12.01" y2="20"/><line x1="3" y1="3" x2="21" y2="21"/></svg>
+      </div>
+      <h1>No internet <span>right now</span></h1>
+      <p>CLATians will open by itself as soon as you're back online.</p>
+      <div class="status"><span class="dot"></span><span id="msg">Waiting for connection…</span></div>
+    </div>
+    <div class="card">
+      <b>While you wait</b>
+      <ul>
+        <li>Turn on mobile data or Wi-Fi</li>
+        <li>Switch off Airplane mode</li>
+        <li>Move to a spot with better signal</li>
+      </ul>
+    </div>
+    <button id="retry" type="button">Try again</button>
   </div>
+  <script>
+    // The app's home — keep in step with server.url in capacitor.config.json.
+    var APP_URL = "https://clatians-lms-one.vercel.app/";
+    var msg = document.getElementById("msg");
+    var trying = false;
+    function tryOpen() {
+      if (trying) return;
+      trying = true;
+      msg.textContent = "Connecting…";
+      fetch(APP_URL, { method: "HEAD", mode: "no-cors", cache: "no-store" })
+        .then(function () { location.replace(APP_URL); })
+        .catch(function () { msg.textContent = "Waiting for connection…"; })
+        .then(function () { trying = false; });
+    }
+    document.getElementById("retry").addEventListener("click", tryOpen);
+    window.addEventListener("online", tryOpen);
+    setInterval(function () { if (navigator.onLine !== false) tryOpen(); }, 4000);
+  </script>
 </body>
 </html>

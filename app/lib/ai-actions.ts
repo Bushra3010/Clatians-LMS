@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db, newId } from "./db";
 import { requireRole } from "./auth";
 import { knowledgeContext, studentCourseIds } from "./knowledge";
-import { runTutor, generateQuestions, generatePractice, generateVocab, explainAnswer, coachStudy, draftDoubtAnswer, generateCurrentAffairs, aiConfigured, type ChatMsg, type Role, type PracticeMCQ, type VocabWord } from "./ai";
+import { runTutor, generateQuestions, generatePractice, generateVocab, explainAnswer, coachStudy, draftDoubtAnswer, generateCurrentAffairs, aiConfigured, friendlyAiError, type ChatMsg, type Role, type PracticeMCQ, type VocabWord } from "./ai";
 
 // NOTE: no `export type {...}` here — this Next version's server-actions loader
 // turns every export of a "use server" module into a runtime server reference,
@@ -59,7 +59,7 @@ export async function askTutorAction(threadId: string | null, userText: string):
     reply = await runTutor(history, user.role as Role, profile, kb);
   } catch (err) {
     console.error("AI tutor error:", err);
-    reply = "Sorry — I hit a problem generating a response. Please try again in a moment.";
+    reply = `Sorry — ${friendlyAiError(err).replace(/^./, (c) => c.toLowerCase())}`;
   }
 
   await db.prepare("INSERT INTO ai_messages (id, thread_id, role, content) VALUES (?, ?, 'assistant', ?)").run(newId(), tid, reply);
