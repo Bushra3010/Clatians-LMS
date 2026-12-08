@@ -1,5 +1,6 @@
 "use client";
 
+import { openDownloads } from "./lib/offline-downloads";
 import ScreenGuard from "./components/ScreenGuard";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -381,6 +382,7 @@ export default function StudentApp({ upcomingClasses, pastClasses, attendancePct
       case "browse-courses": navigate({ screen: "courses", detail: null, profile: false }, "replace"); break;
       case "tests": openFromProfile("tests"); break;
       case "saved": openFromProfile("saved"); break;
+      case "downloads": openDownloads(); break;
       case "payments": openFromProfile("payments"); break;
       case "certificates": openFromProfile("certificates"); break;
       case "achievements": openFromProfile("leaderboard"); break;

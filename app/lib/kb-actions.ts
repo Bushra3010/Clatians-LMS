@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { db, newId } from "./db";
 import { requireAdmin } from "./auth";
 import { logAudit } from "./audit";
-import { createKbDoc, updateKbDoc, backfillEmbeddings, type KbDocInput, type KbKind } from "./knowledge";
+import { createKbDoc, updateKbDoc, backfillEmbeddings, type IndexStep, type KbDocInput, type KbKind } from "./knowledge";
 import { isOurFileUrl } from "./storage";
 import { saveUpload } from "./upload";
 import { pdfToText } from "./pdf-text";
@@ -164,9 +164,13 @@ export async function deleteKbDocAction(formData: FormData) {
   refresh(String(formData.get("subjectId") ?? ""));
 }
 
-/** Build meaning vectors for material added before the AI key was set. */
-export async function reindexKbAction() {
+/**
+ * One step of preparing passages for AI search. The admin page calls this
+ * repeatedly (showing progress) until nothing is left.
+ */
+export async function reindexKbStepAction(): Promise<IndexStep> {
   await requireAdmin();
-  await backfillEmbeddings();
-  refresh();
+  const step = await backfillEmbeddings();
+  if (step.left === 0) refresh();
+  return step;
 }

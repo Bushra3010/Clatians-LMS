@@ -101,6 +101,11 @@ export default function AiTutorChat({
   async function send(text: string) {
     const q = text.trim();
     if (!q || busy) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setMessages((m) => [...m, { role: "user", content: q }, { role: "assistant", content: "You're offline. The AI Tutor needs internet — your saved notes are in Profile → Downloads." }]);
+      setInput("");
+      return;
+    }
     setInput("");
     setMessages((m) => [...m, { role: "user", content: q }]);
     setBusy(true);

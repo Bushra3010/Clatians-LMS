@@ -1,5 +1,6 @@
 "use client";
 
+import { SaveOfflineButton } from "../OfflineDownloads";
 import { RichText } from "../AiText";
 import { useState } from "react";
 import { youtubeId } from "./ClassWatchPage";
@@ -89,7 +90,10 @@ function ContentViewer({
           </div>
         ) : url && isPdf(url) ? (
           // PDF drawn inline — phones can't show a PDF inside an iframe
-          <PdfViewer key={url} url={url} title={item.title} />
+          <div>
+            <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}><SaveOfflineButton url={url} title={item.title} /></div>
+            <PdfViewer key={url} url={url} title={item.title} />
+          </div>
         ) : url ? (
           // Embedded document (PDF / uploaded file / external page) + open fallback
           <div>

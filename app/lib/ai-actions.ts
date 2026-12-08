@@ -55,7 +55,7 @@ export async function askTutorAction(threadId: string | null, userText: string):
   try {
     // Answer from the CLATians knowledge base (the student's batches + all-course notes).
     const recent = history.filter((m) => m.role === "user").slice(-3).map((m) => m.content).join(" ");
-    const kb = await knowledgeContext(recent || text, { courseIds: user.role === "student" ? await studentCourseIds(user.id) : undefined });
+    const kb = await knowledgeContext(recent || text, { courseIds: user.role === "student" ? await studentCourseIds(user.id) : undefined }, { answer: true });
     reply = await runTutor(history, user.role as Role, profile, kb);
   } catch (err) {
     console.error("AI tutor error:", err);
@@ -205,7 +205,7 @@ export async function explainAnswerAction(input: { questionId: string; chosen: s
 
   const kbExplain = await knowledgeContext(`${q.subject} ${q.text}`, {
     courseIds: user.role === "student" ? await studentCourseIds(user.id) : undefined, subject: q.subject,
-  });
+  }, { answer: true });
   const { text, error } = await explainAnswer({
     subject: q.subject,
     text: q.text,
@@ -285,7 +285,7 @@ export async function draftDoubtAnswerAction(doubtId: string): Promise<ExplainOu
     | undefined;
   if (!doubt) return { ok: false, error: "That doubt no longer exists." };
 
-  const kb = await knowledgeContext(`${doubt.subject} ${doubt.body}`, { courseIds: doubt.course_id ? [doubt.course_id] : undefined, subject: doubt.subject });
+  const kb = await knowledgeContext(`${doubt.subject} ${doubt.body}`, { courseIds: doubt.course_id ? [doubt.course_id] : undefined, subject: doubt.subject }, { answer: true });
   const { text, error } = await draftDoubtAnswer({ subject: doubt.subject, body: doubt.body }, kb);
   if (error) return { ok: false, error };
   return { ok: true, text };

@@ -3,9 +3,11 @@ import { db } from "@/app/lib/db";
 import { requireAdmin } from "@/app/lib/auth";
 import { aiConfigured } from "@/app/lib/ai";
 import { searchKnowledge, listKbSubjects, kindLabel } from "@/app/lib/knowledge";
-import { addKbSubjectAction, renameKbSubjectAction, deleteKbSubjectAction, reindexKbAction } from "@/app/lib/kb-actions";
+import { addKbSubjectAction, renameKbSubjectAction, deleteKbSubjectAction } from "@/app/lib/kb-actions";
+import KbIndexer from "./KbIndexer";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // each "prepare for AI search" step runs up to ~40s
 
 const inp = "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none";
 
@@ -32,12 +34,7 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
           Upload PDFs — Notes and Questions under each subject, previous-year papers under PYQ — with a short description. The AI reads every PDF. The AI (Gemini) reads these first for everything — answering doubts, the AI Tutor, explanations, and writing new questions in the same pattern as your PYQs.
         </p>
         {!aiConfigured() && <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800">The AI is off until GEMINI_API_KEY is added in Vercel.</p>}
-        {aiConfigured() && Number(totals.unindexed) > 0 && (
-          <form action={reindexKbAction} className="mt-2 flex flex-wrap items-center gap-3 rounded-lg bg-blue-50 border border-blue-200 px-3 py-2 text-sm text-blue-900">
-            <span>{totals.unindexed} passages aren&apos;t ready for AI search yet.</span>
-            <button className="rounded-md bg-blue-600 text-white text-xs font-semibold px-3 py-1.5">Prepare them for AI search</button>
-          </form>
-        )}
+        {aiConfigured() && Number(totals.unindexed) > 0 && <KbIndexer initialLeft={Number(totals.unindexed)} />}
       </header>
 
       {/* PYQ — whole papers, all subjects together */}

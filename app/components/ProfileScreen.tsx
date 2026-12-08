@@ -6,7 +6,7 @@ import { AppIcon, type IconName } from "./AppIcon";
 import { deleteMyAccountAction } from "../lib/session-actions";
 import { card, ScreenHeader, IconTile, HeroCard, heroStrip, SectionTitle, type Tone } from "./ui/kit";
 
-export type ProfileMenuKey = "progress" | "planner" | "notes" | "ai-tutor" | "refer" | "courses" | "browse-courses" | "tests" | "saved" | "payments" | "certificates" | "achievements" | "notifications" | "help" | "settings";
+export type ProfileMenuKey = "progress" | "planner" | "notes" | "ai-tutor" | "refer" | "courses" | "browse-courses" | "tests" | "saved" | "downloads" | "payments" | "certificates" | "achievements" | "notifications" | "help" | "settings";
 
 interface ProfileScreenProps {
   profile: StudentProfile;
@@ -26,6 +26,7 @@ const ICONS: Record<ProfileMenuKey, { icon: IconName; tone: Tone }> = {
   "browse-courses": { icon: "book", tone: "blue" },
   tests: { icon: "clipboard", tone: "purple" },
   saved: { icon: "bookmark", tone: "gold" },
+  downloads: { icon: "download", tone: "teal" },
   payments: { icon: "receipt", tone: "green" },
   certificates: { icon: "graduation", tone: "blue" },
   achievements: { icon: "trophy", tone: "gold" },
@@ -42,6 +43,7 @@ const MENU: { key: ProfileMenuKey; label: string }[] = [
   { key: "courses", label: "My Courses" },
   { key: "tests", label: "My Tests" },
   { key: "saved", label: "Saved Content" },
+  { key: "downloads", label: "Downloads (offline)" },
   { key: "payments", label: "Payments & Invoices" },
   { key: "certificates", label: "Certificates" },
   { key: "achievements", label: "Achievements" },

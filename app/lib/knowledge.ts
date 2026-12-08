@@ -1,6 +1,6 @@
 import "server-only";
 import { db, newId } from "./db";
-import { embedTexts, aiConfigured } from "./ai";
+import { embedTexts, embedBatch, isShortRateLimit, friendlyAiError, aiConfigured } from "./ai";
 
 /**
  * The CLATians knowledge base the AI answers from. The admin files documents
@@ -94,15 +94,41 @@ export async function updateKbDoc(id: string, doc: KbDocInput, status: string): 
 
 export type KbHit = { title: string; subject: string; topic: string; content: string; kind: string; year: number | null; exam: string };
 
-/** Add meaning vectors to passages saved before the AI key was set. Returns how many were done. */
-export async function backfillEmbeddings(limit = 400): Promise<number> {
-  if (!aiConfigured()) return 0;
-  const rows = await db.prepare("SELECT id, content FROM kb_chunks WHERE embedding = '' LIMIT ?").all(limit) as { id: string; content: string }[];
-  if (!rows.length) return 0;
-  const vecs = await embedTexts(rows.map((r) => r.content), "RETRIEVAL_DOCUMENT");
-  if (!vecs) return 0;
-  for (let i = 0; i < rows.length; i++) await db.prepare("UPDATE kb_chunks SET embedding = ? WHERE id = ?").run(JSON.stringify(vecs[i]), rows[i].id);
-  return rows.length;
+export type IndexStep = { done: number; left: number; error?: string; waitMs?: number };
+
+const INDEX_BATCH = 25; // passages per AI call — small, so the free tier's per-minute token limit isn't hit in one go
+
+/**
+ * Add meaning vectors to passages that don't have them yet (saved before the
+ * AI key was set, or when the AI was busy during an upload). Works in small
+ * batches and saves each one, so progress is never lost; stops after
+ * `budgetMs` so it fits in one server call. The admin page calls it again
+ * until `left` is 0.
+ */
+export async function backfillEmbeddings(budgetMs = 40_000): Promise<IndexStep> {
+  const remaining = async () => Number((await db.prepare("SELECT COUNT(*) AS n FROM kb_chunks WHERE embedding = ''").get() as { n: number }).n);
+  if (!aiConfigured()) return { done: 0, left: await remaining(), error: "The AI is off until GEMINI_API_KEY is added in Vercel." };
+  const start = Date.now();
+  let done = 0;
+  while (Date.now() - start < budgetMs) {
+    const rows = await db.prepare("SELECT id, content FROM kb_chunks WHERE embedding = '' ORDER BY id LIMIT ?").all(INDEX_BATCH) as { id: string; content: string }[];
+    if (!rows.length) break;
+    let vecs: number[][];
+    try {
+      vecs = await embedBatch(rows.map((r) => r.content));
+    } catch (err) {
+      console.error("knowledge indexing failed", err);
+      // Per-minute limit: hand back to the page, which waits and calls again.
+      if (isShortRateLimit(err)) return { done, left: await remaining(), waitMs: 30_000 };
+      return { done, left: await remaining(), error: friendlyAiError(err) };
+    }
+    await db.prepare(
+      `UPDATE kb_chunks AS c SET embedding = v.e
+       FROM (SELECT unnest(?::text[]) AS id, unnest(?::text[]) AS e) AS v WHERE c.id = v.id`
+    ).run(rows.map((r) => r.id), vecs.map((v) => JSON.stringify(v)));
+    done += rows.length;
+  }
+  return { done, left: await remaining() };
 }
 
 function cosine(a: number[], b: number[]): number {
@@ -189,28 +215,37 @@ async function questionExamples(subject: string, query: string, limit = 4): Prom
 }
 
 /**
- * The knowledge-base block to add to an AI system prompt, or "" when nothing
- * relevant was found (the AI then answers from its general knowledge).
- * `examples` adds the subject's PYQs / practice questions as style models —
- * for features that write questions.
+ * The knowledge-base block to add to an AI system prompt. The CLATians
+ * knowledge base is the AI's source: answers (tutor, explanations, doubt
+ * drafts) come only from it, and when nothing relevant is found the AI says so
+ * instead of answering from general knowledge. `examples` adds the subject's
+ * PYQs / practice questions as style models — for features that write questions;
+ * `answer` marks features that answer a student (tutor, explanations, doubts).
  */
-export async function knowledgeContext(query: string, scope: { courseIds?: string[]; subject?: string } = {}, opts: { examples?: boolean } = {}): Promise<string> {
-  const hits = await searchKnowledge(query, scope);
+export async function knowledgeContext(query: string, scope: { courseIds?: string[]; subject?: string } = {}, opts: { examples?: boolean; answer?: boolean } = {}): Promise<string> {
+  const hits = await searchKnowledge(query, scope, 8);
   if (opts.examples) {
     const seen = new Set(hits.map((h) => h.content));
     for (const ex of await questionExamples(scope.subject ?? "", query)) if (!seen.has(ex.content)) hits.push(ex);
   }
-  if (!hits.length) return "";
+  if (!hits.length) {
+    // Writers (questions, vocab, digests) keep working from the general pattern; answers say it isn't covered.
+    if (!opts.answer) return "";
+    return `CLATIANS KNOWLEDGE BASE — nothing in CLATians faculty's material matched this request.
+
+Answer only from the CLATians knowledge base. As nothing matched, don't answer from your own general knowledge: say in one or two friendly lines that this isn't covered in the CLATians study material yet, suggest asking it as a doubt to the faculty, and offer a related topic you can help with. Greetings, thanks and questions about how to use the app can be answered normally.`;
+  }
   const blocks = hits.map((h) => `[${kindLabel(h.kind, h.year, h.exam)}] ${h.title}${h.subject ? ` — ${h.subject}` : ""}${h.topic ? ` › ${h.topic}` : ""}\n${h.content}`).join("\n\n---\n\n");
   return `CLATIANS KNOWLEDGE BASE — CLATians faculty's own material, relevant to this request. Each item is tagged [Notes], [Practice questions] or [PYQ <year>] (previous-year CLAT questions):
 
 ${blocks}
 
-How to use it:
-- [Notes] are your primary source for facts, rules and explanations. Base your answer on them wherever they apply, keep their terminology and examples, and don't contradict them.
-- [Practice questions] and [PYQ] show the real exam pattern. When writing questions, match their passage style, question format, option style and difficulty — and lean on the topics PYQs keep testing — but write new questions rather than copying them, unless asked to reproduce a PYQ.
+How to use it — this material is your only source:
+- Answer only from this material. Facts, rules, explanations and examples must come from it; keep its terminology and don't contradict it. You may explain, simplify, translate and organise it, and do arithmetic or apply a given principle to given facts.
+- If the material doesn't cover the question (or covers only part of it), answer the covered part and say plainly that the rest isn't in the CLATians study material yet — don't fill the gap from your own knowledge. Suggest asking it as a doubt to the faculty.
+- [Practice questions] and [PYQ] show the real exam pattern. When writing questions, base them on this material and match the passage style, question format, option style and difficulty — write new questions rather than copying them, unless asked to reproduce a PYQ.
 - When explaining an answer or a doubt, you may point to a similar PYQ ("this was asked in CLAT 2023").
-- Where the material doesn't cover something, use your own knowledge, staying within CLAT preparation. Don't mention these tags to the student unless citing a PYQ year.`;
+- Don't mention these tags to the student unless citing a PYQ year.`;
 }
 
 /** The courses a student is enrolled in (so the AI uses their batch's notes). */

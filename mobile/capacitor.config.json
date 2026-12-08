@@ -22,6 +22,9 @@
       "style": "LIGHT",
       "backgroundColor": "#EEF1FB",
       "overlaysWebView": false
+    },
+    "SystemBars": {
+      "style": "LIGHT"
     }
   }
 }

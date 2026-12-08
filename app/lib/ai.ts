@@ -86,6 +86,27 @@ function generate(params: GenerateParams) {
 const withKb = (system: string, kb?: string) => (kb ? `${system}\n\n${kb}` : system);
 
 /**
+ * One batch of meaning vectors for the knowledge-base indexer. Unlike
+ * embedTexts it throws, so the caller can tell a rate limit (wait and go on)
+ * from a used-up daily quota or a bad key (stop and say why).
+ */
+export async function embedBatch(texts: string[]): Promise<number[][]> {
+  const res = await ai().models.embedContent({
+    model: "gemini-embedding-001",
+    contents: texts.map((t) => t.slice(0, 8000)),
+    config: { taskType: "RETRIEVAL_DOCUMENT", outputDimensionality: 768 },
+  });
+  const vecs = (res.embeddings ?? []).map((e) => e.values ?? []);
+  if (vecs.length !== texts.length || vecs.some((v) => !v.length)) throw new Error("The AI returned an incomplete batch of vectors.");
+  return vecs;
+}
+
+/** For the indexer: is this a short-term rate limit (worth waiting out) rather than a daily cap? */
+export function isShortRateLimit(err: unknown): boolean {
+  return isRateLimited(err) && !isDailyQuota(err);
+}
+
+/**
  * Meaning vectors for the knowledge base ("does this passage answer this
  * question?", even with different words). Returns null when AI is off or the
  * call fails — callers fall back to word search.
@@ -125,7 +146,7 @@ ${audience}
 
 Scope — stay within CLAT:
 - Answer only what helps CLAT preparation: the five sections above, law and legal awareness, the Constitution, current affairs and GK, NLUs and admissions, exam pattern and strategy, study plans, and the student's own progress and doubts.
-- If CLATians notes are provided below, use them first. When they don't cover the question, answer from your own knowledge — as long as the question is CLAT-related.
+- Answer only from the CLATians knowledge base provided below. When it doesn't cover the question, say so plainly and suggest asking it as a doubt to the faculty — don't answer from your own general knowledge.
 - For anything unrelated to CLAT (coding, entertainment, other exams' syllabi, personal chit-chat, general homework, etc.), don't answer it. Reply in one or two friendly lines that you're the CLAT AI Tutor and can only help with CLAT preparation, and suggest a related CLAT topic they could ask about instead.
 - Reply in the language the student writes in (English, Hindi or Hinglish).
 

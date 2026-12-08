@@ -6,19 +6,23 @@
  *   the last good copy is kept so the app still opens without internet,
  *   showing what the student last saw.
  * - Teacher, parent and admin pages, API calls and form posts are never cached.
+ * - Files the student saved with "Save offline" (notes PDFs, images — any
+ *   origin) are kept in their own cache and always served from it, so they open
+ *   without internet. The app adds and removes them (app/lib/offline-downloads.ts).
  * - The page cache is wiped on logout (the app posts "lms-clear").
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC = "lms-static-" + VERSION;
 const PAGES = "lms-pages-" + VERSION;
 const CACHED_PAGES = ["/", "/login"];
+const DOWNLOADS = "lms-downloads"; // not versioned: the student's saved files survive app updates
 
 self.addEventListener("install", () => self.skipWaiting());
 
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     for (const key of await caches.keys()) {
-      if (key !== STATIC && key !== PAGES) await caches.delete(key);
+      if (key !== STATIC && key !== PAGES && key !== DOWNLOADS) await caches.delete(key);
     }
     await self.clients.claim();
   })());
@@ -45,21 +49,28 @@ function isStatic(url) {
   return url.pathname.startsWith("/_next/static/") || /\.(?:png|jpe?g|svg|webp|gif|ico|woff2?)$/i.test(url.pathname);
 }
 
+// Saved downloads are PDFs and images (see app/lib/offline-downloads.ts).
+const isFileLike = (url) => /\.(?:pdf|png|jpe?g|webp|gif)$/i.test(url.pathname);
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  const sameOrigin = url.origin === self.location.origin;
+
+  if (req.mode !== "navigate" && isFileLike(url)) {
+    event.respondWith((async () => {
+      // A file the student saved for offline reading: always the saved copy.
+      const saved = await (await caches.open(DOWNLOADS)).match(req.url, { ignoreVary: true });
+      if (saved) return saved;
+      return sameOrigin ? staticFirst(req) : fetch(req);
+    })());
+    return;
+  }
+  if (!sameOrigin) return;
 
   if (isStatic(url)) {
-    event.respondWith((async () => {
-      const cache = await caches.open(STATIC);
-      const hit = await cache.match(req);
-      if (hit) return hit;
-      const res = await fetch(req);
-      if (res.ok && res.type === "basic") cache.put(req, res.clone());
-      return res;
-    })());
+    event.respondWith(staticFirst(req));
     return;
   }
 
@@ -79,3 +90,13 @@ self.addEventListener("fetch", (event) => {
     })());
   }
 });
+
+/** Build files never change under the same URL: cache first, network once. */
+async function staticFirst(req) {
+  const cache = await caches.open(STATIC);
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.ok && res.type === "basic") cache.put(req, res.clone());
+  return res;
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { SaveOfflineButton } from "../OfflineDownloads";
 import { useEffect, useRef, useState } from "react";
 import type { TopicDetail } from "../../lib/topic-actions";
 import type { LiveClassItem } from "./LiveClassesPage";
@@ -640,6 +641,7 @@ export default function TopicPage({ topic, onBack, onStartTest, onAskDoubt, onTo
                     )}
                   </span>
                   {(notesIsPdf || notesIsImage) && <button onClick={() => setShowPdf(!showPdf)} style={{ ...smallBtn, background: "white", border: "1.5px solid var(--blue-tint)" }}>{showPdf ? "Hide" : "View"}</button>}
+                  {(notesIsPdf || notesIsImage) && <SaveOfflineButton url={topic.notesUrl} title={`${topic.title} – Notes`} kind={notesIsPdf ? "pdf" : "image"} />}
                   {(topic.notesDownload || !(notesIsPdf || notesIsImage)) && (
                     <a href={topic.notesUrl.trim()} target="_blank" rel="noopener noreferrer" download={topic.notesDownload || undefined} style={{ ...smallBtn, textDecoration: "none" }}>{topic.notesDownload ? "Download" : "Open"}</a>
                   )}
