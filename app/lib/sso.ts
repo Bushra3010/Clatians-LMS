@@ -4,9 +4,11 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 /**
  * Single sign-on from the CLATians website admin (clatians.com/admin).
  *
- * The website signs a short-lived token with LMS_SSO_SECRET (set to the same
- * value on both apps). /api/sso verifies it and opens an admin session here,
- * so someone signed in to the website admin never sees the LMS login.
+ * The website signs a short-lived token. /api/sso checks it and opens an admin
+ * session here, so someone signed in to the website admin never sees the LMS
+ * login. With LMS_SSO_SECRET set (same value on both apps) the signature is
+ * checked locally; without it the LMS asks the website to check its own token
+ * (POST {WEBSITE_URL}/api/lms-sso/verify) — no shared secret to configure.
  *
  * Token: base64url(JSON { to, exp, n }) + "." + base64url(HMAC-SHA256)
  *   to  — LMS path to land on (same-origin only)
@@ -37,6 +39,28 @@ export function verifySsoToken(token: string, secret: string): SsoPayload | null
   try {
     const p = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as SsoPayload;
     if (typeof p.exp !== "number" || p.exp < Math.floor(Date.now() / 1000)) return null;
+    if (typeof p.n !== "string" || p.n.length < 16) return null;
+    return { to: safePath(p.to), exp: p.exp, n: p.n };
+  } catch {
+    return null;
+  }
+}
+
+/** No shared secret: let the website confirm the token it issued. */
+export async function verifyViaWebsite(token: string): Promise<SsoPayload | null> {
+  const base = (process.env.WEBSITE_URL?.trim() || "https://clatians.com").replace(/\/+$/, "");
+  try {
+    const res = await fetch(`${base}/api/lms-sso/verify`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ token }),
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!res.ok) return null;
+    const p = (await res.json()) as Partial<SsoPayload> & { ok?: boolean };
+    if (!p.ok || typeof p.exp !== "number" || p.exp < Math.floor(Date.now() / 1000)) return null;
     if (typeof p.n !== "string" || p.n.length < 16) return null;
     return { to: safePath(p.to), exp: p.exp, n: p.n };
   } catch {

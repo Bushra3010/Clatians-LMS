@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/app/lib/db";
 import { createSession, type User } from "@/app/lib/auth";
 import { logAudit } from "@/app/lib/audit";
-import { ssoSecret, verifySsoToken } from "@/app/lib/sso";
+import { ssoSecret, verifySsoToken, verifyViaWebsite } from "@/app/lib/sso";
 
 export const dynamic = "force-dynamic";
 
@@ -12,11 +12,12 @@ export const dynamic = "force-dynamic";
  * See app/lib/sso.ts for the token format.
  */
 export async function GET(req: NextRequest) {
-  const secret = ssoSecret();
   const fail = () => NextResponse.redirect(new URL("/admin/login", req.url));
-  if (!secret) return fail();
+  const token = req.nextUrl.searchParams.get("token") ?? "";
+  if (!token || token.length > 2000) return fail();
 
-  const payload = verifySsoToken(req.nextUrl.searchParams.get("token") ?? "", secret);
+  const secret = ssoSecret();
+  const payload = secret ? verifySsoToken(token, secret) : await verifyViaWebsite(token);
   if (!payload) return fail();
 
   // One use per token: claim the nonce; a replay hits the primary key.
