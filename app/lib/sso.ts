@@ -17,6 +17,11 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  */
 export type SsoPayload = { to: string; exp: number; n: string };
 
+const WEBSITE = "https://clatians.com";
+
+/** Website-admin login that lands in this admin panel. */
+export const WEBSITE_ADMIN_LOGIN = `${WEBSITE}/api/admin/lms-sso?to=/admin`;
+
 export function ssoSecret(): string | null {
   const s = process.env.LMS_SSO_SECRET?.trim();
   return s && s.length >= 32 ? s : null;
@@ -48,7 +53,17 @@ export function verifySsoToken(token: string, secret: string): SsoPayload | null
 
 /** No shared secret: let the website confirm the token it issued. */
 export async function verifyViaWebsite(token: string): Promise<SsoPayload | null> {
-  const base = (process.env.WEBSITE_URL?.trim() || "https://clatians.com").replace(/\/+$/, "");
+  // Ask the configured website first, then the main address: a wrong or moved
+  // WEBSITE_URL must not lock admins out.
+  const bases = new Set([process.env.WEBSITE_URL?.trim() || WEBSITE, WEBSITE].map((b) => b.replace(/\/+$/, "")));
+  for (const base of bases) {
+    const payload = await askWebsite(base, token);
+    if (payload) return payload;
+  }
+  return null;
+}
+
+async function askWebsite(base: string, token: string): Promise<SsoPayload | null> {
   try {
     const res = await fetch(`${base}/api/lms-sso/verify`, {
       method: "POST",
@@ -58,12 +73,16 @@ export async function verifyViaWebsite(token: string): Promise<SsoPayload | null
       redirect: "error",
       signal: AbortSignal.timeout(8_000),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.error("SSO: website did not accept the token", new URL(base).host, res.status);
+      return null;
+    }
     const p = (await res.json()) as Partial<SsoPayload> & { ok?: boolean };
     if (!p.ok || typeof p.exp !== "number" || p.exp < Math.floor(Date.now() / 1000)) return null;
     if (typeof p.n !== "string" || p.n.length < 16) return null;
     return { to: safePath(p.to), exp: p.exp, n: p.n };
-  } catch {
+  } catch (e) {
+    console.error("SSO: website could not be asked", base, e instanceof Error ? e.message : e);
     return null;
   }
 }

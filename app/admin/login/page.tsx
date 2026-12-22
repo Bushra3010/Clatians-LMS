@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/app/lib/auth";
 import { emailConfigured } from "@/app/lib/email";
+import { WEBSITE_ADMIN_LOGIN } from "@/app/lib/sso";
 import { LoginPanel } from "@/app/login/AuthScreen";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +11,8 @@ export const dynamic = "force-dynamic";
  * The admin's own login page. Only admin accounts get in here, and admins
  * can't use the student / parent / teacher login at /login.
  */
-export default async function AdminLoginPage() {
+export default async function AdminLoginPage({ searchParams }: { searchParams: Promise<{ sso?: string }> }) {
+  const ssoFailed = (await searchParams).sso === "failed";
   const user = await auth();
   if (user?.role === "admin") redirect("/admin");
   const otp = emailConfigured() || process.env.NODE_ENV !== "production";
@@ -34,7 +36,20 @@ export default async function AdminLoginPage() {
           <p style={{ margin: "0 0 18px", fontSize: 13.5, color: "var(--ink-soft)" }}>
             {otp ? "Enter your admin email — we'll send you a 6-digit code." : "Log in with your admin email and password."}
           </p>
+          {ssoFailed && (
+            <p role="alert" style={{ margin: "0 0 14px", padding: "10px 12px", borderRadius: 12, background: "#FEF3F2", color: "#B42318", fontSize: 13, lineHeight: 1.5 }}>
+              The login from the website didn&apos;t go through. Try it once more, or log in with your admin email.
+            </p>
+          )}
           <LoginPanel otp={otp} scope="admin" />
+          <div style={{ display: "flex", alignItems: "center", gap: 14, margin: "18px 0" }}>
+            <span style={{ flex: 1, height: 1, background: "#D9DEE7" }} />
+            <span style={{ fontSize: 13, color: "#6B7487" }}>OR</span>
+            <span style={{ flex: 1, height: 1, background: "#D9DEE7" }} />
+          </div>
+          <a href={WEBSITE_ADMIN_LOGIN} style={{ display: "block", textAlign: "center", padding: "13px 16px", borderRadius: 12, border: "1.5px solid var(--blue)", color: "var(--blue)", fontWeight: 700, fontSize: 15, textDecoration: "none" }}>
+            Log in with the website admin password
+          </a>
         </div>
 
         <p style={{ margin: "16px 0 0", textAlign: "center", fontSize: 13, color: "rgba(255,255,255,0.7)" }}>

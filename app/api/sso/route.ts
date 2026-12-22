@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  * See app/lib/sso.ts for the token format.
  */
 export async function GET(req: NextRequest) {
-  const fail = () => NextResponse.redirect(new URL("/admin/login", req.url));
+  const fail = () => NextResponse.redirect(new URL("/admin/login?sso=failed", req.url));
   const token = req.nextUrl.searchParams.get("token") ?? "";
   if (!token || token.length > 2000) return fail();
 
