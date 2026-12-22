@@ -1,3 +1,4 @@
+import ConfirmButton from "@/app/components/ConfirmButton";
 import { db } from "@/app/lib/db";
 import { updateLeadStatusAction, saveLeadNoteAction, deleteLeadAction } from "@/app/lib/lead-actions";
 import { convertLeadAction } from "../../actions";
@@ -100,7 +101,7 @@ export default async function AdminLeadsPage() {
                 </form>
                 <form action={deleteLeadAction}>
                   <input type="hidden" name="leadId" value={l.id} />
-                  <button className="text-xs rounded-md px-3 py-2 border border-slate-200 text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50">Delete</button>
+                  <ConfirmButton message="Delete this enquiry? This cannot be undone." className="text-xs rounded-md px-3 py-2 border border-slate-200 text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50">Delete</ConfirmButton>
                 </form>
               </div>
             </div>

@@ -1,3 +1,4 @@
+import ConfirmButton from "@/app/components/ConfirmButton";
 import { db } from "@/app/lib/db";
 import { requireAdmin } from "@/app/lib/auth";
 import { fineRule, computeDue, todayIST } from "@/app/lib/fees";
@@ -152,7 +153,7 @@ export default async function AdminFeesPage({ searchParams }: { searchParams: Pr
                             </details>
                             <form action={deleteInstallmentAction}>
                               <input type="hidden" name="id" value={r.id} />
-                              <button className="text-xs text-red-600 hover:underline">Delete</button>
+                              <ConfirmButton message="Delete this installment? The student will no longer owe it." className="text-xs text-red-600 hover:underline">Delete</ConfirmButton>
                             </form>
                           </div>
                         )}

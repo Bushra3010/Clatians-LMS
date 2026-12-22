@@ -1,3 +1,4 @@
+import ConfirmButton from "@/app/components/ConfirmButton";
 import { db } from "@/app/lib/db";
 import { requireAdmin } from "@/app/lib/auth";
 import { createSubjectAction, deleteSubjectAction, editSubjectAction } from "../../actions";
@@ -64,7 +65,7 @@ export default async function SubjectsPage() {
             <div className="flex gap-2">
               <form action={deleteSubjectAction}>
                 <input type="hidden" name="subjectId" value={s.id} />
-                <button className="text-xs rounded border border-red-200 text-red-600 px-3 py-1.5 hover:bg-red-50">Delete</button>
+                <ConfirmButton message="Delete this subject? Courses keep their chapters, but lose the link to it." className="text-xs rounded border border-red-200 text-red-600 px-3 py-1.5 hover:bg-red-50">Delete</ConfirmButton>
               </form>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import ConfirmButton from "@/app/components/ConfirmButton";
 import { db } from "@/app/lib/db";
 import { setContentStatusAction } from "../../actions";
 import ListFilter from "@/app/components/ListFilter";
@@ -163,7 +164,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
                 </details>
                 <form action={deleteAnyContentAction}>
                   <input type="hidden" name="contentId" value={r.id} />
-                  <button className="text-xs font-semibold text-red-600 hover:underline">Delete</button>
+                  <ConfirmButton message="Delete this content? This cannot be undone." className="text-xs font-semibold text-red-600 hover:underline">Delete</ConfirmButton>
                 </form>
               </div>
             </div>

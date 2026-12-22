@@ -1,4 +1,5 @@
 import Link from "next/link";
+import ConfirmButton from "@/app/components/ConfirmButton";
 import FileUploadField from "@/app/components/FileUploadField";
 import RichTextEditor from "@/app/components/manage/RichTextEditor";
 import { db } from "@/app/lib/db";
@@ -11,6 +12,8 @@ import {
   createLessonAction,
   updateLessonAction,
   deleteSyllabusNodeAction,
+  moveSyllabusNodeAction,
+  renameSyllabusNodeAction,
 } from "@/app/admin/actions";
 
 // ─────────────────────────────────────────────────────────────
@@ -31,14 +34,49 @@ type Topic = {
 };
 type TestOpt = { id: string; title: string; status: string; qcount: number };
 
-function DeleteButton({ courseId, kind, id, label }: { courseId: string; kind: "module" | "chapter" | "lesson"; id: string; label: string }) {
-  return (
-    <form action={deleteSyllabusNodeAction}>
+type Kind = "module" | "chapter" | "lesson";
+
+/** Up, down and delete for one subject, chapter or topic. */
+function NodeControls({ courseId, kind, id, title, index, count, inside, label }: {
+  courseId: string; kind: Kind; id: string; title: string; index: number; count: number;
+  /** What goes with it when deleted, e.g. "3 chapters". */
+  inside?: string; label: string;
+}) {
+  const ids = (
+    <>
       <input type="hidden" name="courseId" value={courseId} />
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="id" value={id} />
-      <button className={delBtn}>{label}</button>
-    </form>
+    </>
+  );
+  const moveBtn = "text-xs rounded border border-slate-200 text-slate-600 px-2 py-1 hover:bg-slate-50 disabled:opacity-30";
+  return (
+    <div className="flex items-center gap-1.5 shrink-0">
+      <form action={moveSyllabusNodeAction} className="flex gap-1">
+        {ids}
+        <button name="dir" value="up" disabled={index === 0} aria-label={`Move ${title} up`} className={moveBtn}>↑</button>
+        <button name="dir" value="down" disabled={index === count - 1} aria-label={`Move ${title} down`} className={moveBtn}>↓</button>
+      </form>
+      <form action={deleteSyllabusNodeAction}>
+        {ids}
+        <ConfirmButton className={delBtn} message={`Delete "${title}"${inside ? ` with everything in it (${inside})` : ""}? This cannot be undone.`}>{label}</ConfirmButton>
+      </form>
+    </div>
+  );
+}
+
+function RenameForm({ courseId, kind, id, title, what }: { courseId: string; kind: Kind; id: string; title: string; what: string }) {
+  return (
+    <details className="mt-1">
+      <summary className="text-xs font-medium text-gold-700 cursor-pointer">Rename {what}</summary>
+      <form action={renameSyllabusNodeAction} className="mt-2 flex items-end gap-2">
+        <input type="hidden" name="courseId" value={courseId} />
+        <input type="hidden" name="kind" value={kind} />
+        <input type="hidden" name="id" value={id} />
+        <input key={title} name="title" required defaultValue={title} aria-label={`New name for ${title}`} className={inputCls} />
+        <button className={addBtn}>Save</button>
+      </form>
+    </details>
   );
 }
 
@@ -209,8 +247,9 @@ export default async function SyllabusEditor({ courseId, backHref, backLabel, ca
                 <p className="text-xs text-slate-500 mt-0.5">
                   {m.subject_name && m.subject_name !== m.title ? `Subject: ${m.subject_name}` : "Subject"} · {chaptersOf(m.id).length} chapters
                 </p>
+                <RenameForm courseId={courseId} kind="module" id={m.id} title={m.title} what="subject" />
               </div>
-              <DeleteButton courseId={courseId} kind="module" id={m.id} label="Delete subject" />
+              <NodeControls courseId={courseId} kind="module" id={m.id} title={m.title} index={mi} count={modules.length} inside={`${chaptersOf(m.id).length} chapters`} label="Delete subject" />
             </div>
 
             <div className="mt-4 space-y-3">
@@ -218,8 +257,9 @@ export default async function SyllabusEditor({ courseId, backHref, backLabel, ca
                 <div key={ch.id} className="rounded-lg border border-slate-200 bg-slate-50 p-4">
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-sm font-semibold text-slate-800">Chapter {ci + 1}: {ch.title}</p>
-                    <DeleteButton courseId={courseId} kind="chapter" id={ch.id} label="Delete chapter" />
+                    <NodeControls courseId={courseId} kind="chapter" id={ch.id} title={ch.title} index={ci} count={chaptersOf(m.id).length} inside={`${topicsOf(ch.id).length} topics`} label="Delete chapter" />
                   </div>
+                  <RenameForm courseId={courseId} kind="chapter" id={ch.id} title={ch.title} what="chapter" />
 
                   {/* Chapter tests: one or more papers, each covering every topic in the chapter */}
                   <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
@@ -258,7 +298,7 @@ export default async function SyllabusEditor({ courseId, backHref, backLabel, ca
                     {topicsOf(ch.id).length === 0 && (
                       <li className="px-3 py-2 text-xs text-slate-400">No topics yet.</li>
                     )}
-                    {topicsOf(ch.id).map((l) => (
+                    {topicsOf(ch.id).map((l, li) => (
                       <li key={l.id} className="px-3 py-2">
                         <div className="flex items-center justify-between gap-3">
                           <span className="text-sm text-slate-700 min-w-0">
@@ -271,7 +311,7 @@ export default async function SyllabusEditor({ courseId, backHref, backLabel, ca
                               {l.notes_url ? <span className="text-slate-400"> · {l.notes_download ? "downloadable" : "view in app only"}</span> : null}
                             </span>
                           </span>
-                          <DeleteButton courseId={courseId} kind="lesson" id={l.id} label="Remove" />
+                          <NodeControls courseId={courseId} kind="lesson" id={l.id} title={l.title} index={li} count={topicsOf(ch.id).length} label="Remove" />
                         </div>
                         {testsOfTopic(l.id).length > 0 && (
                           <ul className="mt-1 space-y-0.5">

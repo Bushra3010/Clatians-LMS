@@ -1,3 +1,4 @@
+import ConfirmButton from "@/app/components/ConfirmButton";
 import { db } from "@/app/lib/db";
 import { requireAdmin } from "@/app/lib/auth";
 import { listFaculty } from "@/app/lib/course-actions";
@@ -93,7 +94,7 @@ export default async function AdminFacultyPage() {
             <div className="flex gap-2">
               <form action={deleteFacultyAction}>
                 <input type="hidden" name="facultyId" value={f.id} />
-                <button className="text-xs rounded border border-red-200 text-red-600 px-3 py-1.5 hover:bg-red-50">Delete</button>
+                <ConfirmButton message="Delete this faculty profile? This cannot be undone." className="text-xs rounded border border-red-200 text-red-600 px-3 py-1.5 hover:bg-red-50">Delete</ConfirmButton>
               </form>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import ConfirmButton from "@/app/components/ConfirmButton";
 import RichTextEditor from "@/app/components/manage/RichTextEditor";
 import { db } from "@/app/lib/db";
 import Link from "next/link";
@@ -244,9 +245,9 @@ export default async function CoursesPage() {
                       <form action={unenrollStudentAction}>
                         <input type="hidden" name="courseId" value={c.id} />
                         <input type="hidden" name="userId" value={s.user_id} />
-                        <button className="text-xs rounded-md px-2.5 py-1 border border-slate-200 text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition">
+                        <ConfirmButton message="Remove this student from the course? They lose access to it." className="text-xs rounded-md px-2.5 py-1 border border-slate-200 text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition">
                           Remove
-                        </button>
+                        </ConfirmButton>
                       </form>
                     </li>
                   ))}

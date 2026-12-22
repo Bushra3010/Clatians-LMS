@@ -1,3 +1,4 @@
+import ConfirmButton from "@/app/components/ConfirmButton";
 import { db } from "@/app/lib/db";
 import {
   createClassAction,
@@ -193,9 +194,9 @@ export default async function AdminClassesPage() {
               )}
               <form action={deleteClassAction}>
                 <input type="hidden" name="classId" value={r.id} />
-                <button className="w-24 text-xs rounded-md px-3 py-1.5 border border-slate-200 text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50">
+                <ConfirmButton message="Delete this class with its recording and attendance? This cannot be undone." className="w-24 text-xs rounded-md px-3 py-1.5 border border-slate-200 text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50">
                   Delete
-                </button>
+                </ConfirmButton>
               </form>
             </div>
           </div>

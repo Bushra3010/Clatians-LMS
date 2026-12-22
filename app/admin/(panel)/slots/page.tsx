@@ -1,3 +1,4 @@
+import ConfirmButton from "@/app/components/ConfirmButton";
 import { db } from "@/app/lib/db";
 import { requireRole } from "@/app/lib/auth";
 import { cancelSlotAction, createSlotAction, editSlotAction } from "@/app/lib/slot-actions";
@@ -113,9 +114,9 @@ export default async function AdminSlotsPage() {
                 {r.status !== "cancelled" && (
                   <form action={cancelSlotAction} className="shrink-0">
                     <input type="hidden" name="slotId" value={r.id} />
-                    <button className="text-xs rounded-md px-3 py-1.5 border border-slate-200 text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition">
+                    <ConfirmButton message="Cancel this slot? A student who booked it is told." className="text-xs rounded-md px-3 py-1.5 border border-slate-200 text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition">
                       Cancel
-                    </button>
+                    </ConfirmButton>
                   </form>
                 )}
               </div>

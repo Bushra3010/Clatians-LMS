@@ -1,3 +1,4 @@
+import ConfirmButton from "@/app/components/ConfirmButton";
 import { db } from "@/app/lib/db";
 import { requireAdmin } from "@/app/lib/auth";
 import { createBatchAction, setBatchStatusAction, deleteBatchAction } from "../../actions";
@@ -118,7 +119,7 @@ export default async function BatchesPage() {
                 </form>
                 <form action={deleteBatchAction}>
                   <input type="hidden" name="batchId" value={b.id} />
-                  <button className="text-xs rounded border border-red-200 text-red-600 px-3 py-1.5 hover:bg-red-50">Delete</button>
+                  <ConfirmButton message="Delete this batch and its student list? Students keep their course. This cannot be undone." className="text-xs rounded border border-red-200 text-red-600 px-3 py-1.5 hover:bg-red-50">Delete</ConfirmButton>
                 </form>
                 <a href={`/admin/batches/${b.id}/enrollments`} className="text-xs rounded border border-gold-100 text-gold-700 px-3 py-1.5 hover:bg-gold-50">Enrollments</a>
               </div>

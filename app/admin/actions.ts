@@ -798,17 +798,61 @@ export async function updateLessonAction(formData: FormData) {
   revalidatePath("/");
 }
 
-export async function deleteSyllabusNodeAction(formData: FormData) {
+/** Where each level of the syllabus is stored, and what it is ordered within. */
+const SYLLABUS_NODES: Record<string, { table: string; parent: string }> = {
+  module: { table: "modules", parent: "course_id" },
+  chapter: { table: "chapters", parent: "module_id" },
+  lesson: { table: "lessons", parent: "chapter_id" },
+};
+
+/** Rename a subject block or chapter in a course, keeping everything inside it. */
+export async function renameSyllabusNodeAction(formData: FormData) {
   await requireRole(["admin", "teacher"]);
+  const node = SYLLABUS_NODES[String(formData.get("kind") ?? "")];
+  const id = String(formData.get("id") ?? "");
+  const title = String(formData.get("title") ?? "").trim();
+  if (!node || !id || !title) return;
+  await db.prepare(`UPDATE ${node.table} SET title = ? WHERE id = ?`).run(title, id);
+  revalidateSyllabus(String(formData.get("courseId") ?? ""));
+  revalidatePath("/");
+}
+
+/** Move a subject, chapter or topic one place up or down among its siblings. */
+export async function moveSyllabusNodeAction(formData: FormData) {
+  await requireRole(["admin", "teacher"]);
+  const node = SYLLABUS_NODES[String(formData.get("kind") ?? "")];
+  const id = String(formData.get("id") ?? "");
+  const step = formData.get("dir") === "up" ? -1 : 1;
+  if (!node || !id) return;
+  const rows = await db.prepare(
+    `SELECT id, sort_order FROM ${node.table} WHERE ${node.parent} = (SELECT ${node.parent} FROM ${node.table} WHERE id = ?) ORDER BY sort_order, id`
+  ).all(id) as { id: string; sort_order: number }[];
+  const from = rows.findIndex((r) => r.id === id), to = from + step;
+  if (from < 0 || to < 0 || to >= rows.length) return;
+  [rows[from], rows[to]] = [rows[to], rows[from]];
+  // Renumber from 0, so older rows sharing the same number sort properly too.
+  for (const [i, r] of rows.entries()) {
+    if (Number(r.sort_order) !== i) await db.prepare(`UPDATE ${node.table} SET sort_order = ? WHERE id = ?`).run(i, r.id);
+  }
+  revalidateSyllabus(String(formData.get("courseId") ?? ""));
+  revalidatePath("/");
+}
+
+export async function deleteSyllabusNodeAction(formData: FormData) {
+  const user = await requireRole(["admin", "teacher"]);
   const courseId = String(formData.get("courseId") ?? "");
   const kind = String(formData.get("kind") ?? "");
   const id = String(formData.get("id") ?? "");
-  const table = { module: "modules", chapter: "chapters", lesson: "lessons" }[kind];
-  if (!table || !id) return;
+  const node = SYLLABUS_NODES[kind];
+  if (!node || !id) return;
 
+  const row = await db.prepare(`SELECT title FROM ${node.table} WHERE id = ?`).get(id) as { title: string } | undefined;
+  if (!row) return;
   // Children cascade via the schema's ON DELETE CASCADE.
-  await db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
+  await db.prepare(`DELETE FROM ${node.table} WHERE id = ?`).run(id);
+  await logAudit(user, `Deleted ${{ module: "subject from course", chapter: "chapter", lesson: "topic" }[kind]}`, row.title);
   revalidateSyllabus(courseId);
+  revalidatePath("/");
 }
 
 /** Put a student into a batch by hand (admin-side counterpart of checkout). */

@@ -1,3 +1,4 @@
+import ConfirmButton from "@/app/components/ConfirmButton";
 import { requireAdmin } from "@/app/lib/auth";
 import { instagramStatus, listReels } from "@/app/lib/instagram";
 import { addReelAction, setReelHiddenAction, deleteReelAction, syncInstagramNowAction, disconnectInstagramAction } from "@/app/lib/reel-actions";
@@ -130,7 +131,7 @@ export default async function AdminReelsPage() {
                     {r.source === "manual" && (
                       <form action={deleteReelAction}>
                         <input type="hidden" name="reelId" value={r.id} />
-                        <button className="text-xs text-red-600 hover:underline">Delete</button>
+                        <ConfirmButton message="Delete this reel? This cannot be undone." className="text-xs text-red-600 hover:underline">Delete</ConfirmButton>
                       </form>
                     )}
                   </div>

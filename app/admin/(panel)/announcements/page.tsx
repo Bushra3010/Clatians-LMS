@@ -1,3 +1,4 @@
+import ConfirmButton from "@/app/components/ConfirmButton";
 import { db } from "@/app/lib/db";
 import { broadcastAnnouncementAction, editAnnouncementAction, deleteAnnouncementAction } from "@/app/lib/notification-actions";
 import RichTextEditor from "@/app/components/manage/RichTextEditor";
@@ -79,7 +80,7 @@ export default async function AdminAnnouncementsPage() {
               </details>
               <form action={deleteAnnouncementAction}>
                 <input type="hidden" name="announcementId" value={s.id} />
-                <button className="text-xs font-semibold text-red-600 hover:underline">Delete</button>
+                <ConfirmButton message="Delete this announcement? Students will no longer see it." className="text-xs font-semibold text-red-600 hover:underline">Delete</ConfirmButton>
               </form>
             </div>
           </div>
